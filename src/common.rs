@@ -2515,7 +2515,30 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+// --- Assistance Monsieur Bricole branding -------------------------------------------------
+// Internal app name: no spaces, because it is used unquoted in Windows service commands
+// (`sc start {app_name}`), paths, IPC names and the printer name.
+pub const BRAND_APP_NAME: &str = "AssistanceMB";
+const BRAND_RENDEZVOUS_SERVER: &str = "207.236.122.139:21126";
+const BRAND_RELAY_SERVER: &str = "207.236.122.139:21117";
+// Public key of the self-hosted hbbs (public by design, not a secret).
+const BRAND_KEY: &str = "uDqtY9NxrWCxEv5x7Zp09K7QlyRuv0ZKsaBkHgG7yX4=";
+
+fn apply_brand_defaults() {
+    *config::APP_NAME.write().unwrap() = BRAND_APP_NAME.to_owned();
+    let mut defaults = config::DEFAULT_SETTINGS.write().unwrap();
+    for (k, v) in [
+        ("custom-rendezvous-server", BRAND_RENDEZVOUS_SERVER),
+        ("relay-server", BRAND_RELAY_SERVER),
+        ("key", BRAND_KEY),
+    ] {
+        defaults.entry(k.to_owned()).or_insert_with(|| v.to_owned());
+    }
+}
+// -------------------------------------------------------------------------------------------
+
 pub fn load_custom_client() {
+    apply_brand_defaults();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2614,6 +2637,7 @@ pub fn get_dst_align_rgba() -> usize {
 }
 
 pub fn read_custom_client(config: &str) {
+    apply_brand_defaults();
     let Ok(data) = decode64(config) else {
         log::error!("Failed to decode custom client config");
         return;

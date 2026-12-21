@@ -3060,8 +3060,16 @@ int versionCmp(String v1, String v2) {
   return bind.versionToNumber(v: v1) - bind.versionToNumber(v: v2);
 }
 
-String getWindowName({WindowType? overrideType}) {
+// Assistance Monsieur Bricole: the internal app name has no spaces (Windows service name),
+// the window title shows the full brand name.
+const kBrandDisplayName = 'Assistance Monsieur Bricole';
+String brandDisplayName() {
   final name = bind.mainGetAppNameSync();
+  return name == 'AssistanceMB' ? kBrandDisplayName : name;
+}
+
+String getWindowName({WindowType? overrideType}) {
+  final name = brandDisplayName();
   switch (overrideType ?? kWindowType) {
     case WindowType.Main:
       return name;
