@@ -249,16 +249,20 @@ class MyTheme {
   MyTheme._();
 
   static const Color grayBg = Color(0xFFEFEFF2);
-  static const Color accent = Color(0xFF0071FF);
-  static const Color accent50 = Color(0x770071FF);
-  static const Color accent80 = Color(0xAA0071FF);
+  // Monsieur Bricole colours: dark green #0d2a1f, gold #d4a843, beige #f5f0e4.
+  static const Color brandGreen = Color(0xFF0D2A1F);
+  static const Color brandGold = Color(0xFFD4A843);
+  static const Color brandBeige = Color(0xFFF5F0E4);
+  static const Color accent = Color(0xFFD4A843);
+  static const Color accent50 = Color(0x77D4A843);
+  static const Color accent80 = Color(0xAAD4A843);
   static const Color canvasColor = Color(0xFF212121);
   static const Color border = Color(0xFFCCCCCC);
   static const Color idColor = Color(0xFF00B6F0);
   static const Color darkGray = Color.fromARGB(255, 148, 148, 148);
   static const Color cmIdColor = Color(0xFF21790B);
   static const Color dark = Colors.black87;
-  static const Color button = Color(0xFF2C8CFF);
+  static const Color button = Color(0xFF0D2A1F);
   static const Color hoverBorder = Color(0xFF999999);
 
   // ListTile
@@ -452,7 +456,7 @@ class MyTheme {
         style:
             MenuStyle(backgroundColor: MaterialStatePropertyAll(Colors.white))),
     colorScheme: ColorScheme.light(
-        primary: Colors.blue, secondary: accent, background: grayBg),
+        primary: brandGreen, secondary: accent, background: grayBg),
     popupMenuTheme: PopupMenuThemeData(
         color: Colors.white,
         shape: RoundedRectangleBorder(
@@ -560,7 +564,7 @@ class MyTheme {
         style: MenuStyle(
             backgroundColor: MaterialStatePropertyAll(Color(0xFF121212)))),
     colorScheme: ColorScheme.dark(
-      primary: Colors.blue,
+      primary: brandGold,
       secondary: accent,
       background: Color(0xFF24252B),
     ),
@@ -3060,12 +3064,12 @@ int versionCmp(String v1, String v2) {
   return bind.versionToNumber(v: v1) - bind.versionToNumber(v: v2);
 }
 
-// Assistance Monsieur Bricole: the internal app name has no spaces (Windows service name),
+// Monsieur Bricole Support: the internal app name has no spaces (Windows service name),
 // the window title shows the full brand name.
-const kBrandDisplayName = 'Assistance Monsieur Bricole';
+const kBrandDisplayName = 'Monsieur Bricole Support';
 String brandDisplayName() {
   final name = bind.mainGetAppNameSync();
-  return name == 'AssistanceMB' ? kBrandDisplayName : name;
+  return name == 'MonsieurBricoleSupport' ? kBrandDisplayName : name;
 }
 
 String getWindowName({WindowType? overrideType}) {

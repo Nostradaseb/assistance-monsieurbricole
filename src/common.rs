@@ -2515,10 +2515,10 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
-// --- Assistance Monsieur Bricole branding -------------------------------------------------
+// --- Monsieur Bricole Support branding -------------------------------------------------
 // Internal app name: no spaces, because it is used unquoted in Windows service commands
 // (`sc start {app_name}`), paths, IPC names and the printer name.
-pub const BRAND_APP_NAME: &str = "AssistanceMB";
+pub const BRAND_APP_NAME: &str = "MonsieurBricoleSupport";
 const BRAND_RENDEZVOUS_SERVER: &str = "207.236.122.139:21126";
 const BRAND_RELAY_SERVER: &str = "207.236.122.139:21117";
 // Public key of the self-hosted hbbs (public by design, not a secret).
@@ -2531,6 +2531,8 @@ fn apply_brand_defaults() {
         ("custom-rendezvous-server", BRAND_RENDEZVOUS_SERVER),
         ("relay-server", BRAND_RELAY_SERVER),
         ("key", BRAND_KEY),
+        // No password to dictate: the customer clicks "Accept" on each incoming connection.
+        ("approve-mode", "click"),
     ] {
         defaults.entry(k.to_owned()).or_insert_with(|| v.to_owned());
     }

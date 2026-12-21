@@ -1,4 +1,4 @@
-name: Assistance Monsieur Bricole - Windows x64
+name: Monsieur Bricole Support - Windows x64
 
 on:
   workflow_dispatch:
@@ -265,12 +265,12 @@ jobs:
           python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
           popd
           mkdir -p ./SignOutput
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/assistance-monsieurbricole-${{ env.VERSION }}-x86_64.exe
+          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/MonsieurBricole-Support.exe
 
 
       - name: Upload portable exe
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: assistance-mb-windows-x64
+          name: MonsieurBricole-Support-windows-x64
           path: ./SignOutput
           if-no-files-found: error
