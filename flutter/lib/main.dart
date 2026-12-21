@@ -35,9 +35,35 @@ int? kWindowId;
 WindowType? kWindowType;
 late List<String> kBootArgs;
 
+// Monsieur Bricole Support: write Dart/Flutter errors to
+// %APPDATA%\\MonsieurBricoleSupport\\log\\flutter_errors.log (release builds print nowhere).
+void _brandLogError(String kind, Object error, StackTrace? stack) {
+  try {
+    final appData = Platform.environment['APPDATA'];
+    if (appData == null || appData.isEmpty) return;
+    final dir = Directory('$appData\\MonsieurBricoleSupport\\log');
+    dir.createSync(recursive: true);
+    File('${dir.path}\\flutter_errors.log').writeAsStringSync(
+        '${DateTime.now().toIso8601String()} [$pid] $kind: $error\n$stack\n\n',
+        mode: FileMode.append,
+        flush: true);
+  } catch (_) {}
+}
+
 Future<void> main(List<String> args) async {
   earlyAssert();
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) {
+    final previous = FlutterError.onError;
+    FlutterError.onError = (details) {
+      _brandLogError('FlutterError', details.exception, details.stack);
+      previous?.call(details);
+    };
+    WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+      _brandLogError('Uncaught', error, stack);
+      return false;
+    };
+  }
 
   debugPrint("launch args: $args");
   kBootArgs = List.from(args);

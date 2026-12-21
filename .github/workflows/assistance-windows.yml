@@ -263,9 +263,12 @@ jobs:
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
           sed -i '/dpiAware/d' res/manifest.xml
+          # The packer extracts to %LOCALAPPDATA%\<payload exe name>: rename the payload exe so we
+          # get our own folder instead of sharing %LOCALAPPDATA%\rustdesk with stock RustDesk.
+          mv ./rustdesk/rustdesk.exe ./rustdesk/MonsieurBricoleSupport.exe
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
+          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/MonsieurBricoleSupport.exe
           popd
           mkdir -p ./SignOutput
           mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/MonsieurBricole-Support.exe

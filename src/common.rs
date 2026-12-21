@@ -2536,6 +2536,14 @@ fn apply_brand_defaults() {
     ] {
         defaults.entry(k.to_owned()).or_insert_with(|| v.to_owned());
     }
+    drop(defaults);
+    // No API server on our side: without this the client derives http://<host>:21124 and
+    // retries sysinfo/heartbeat every 15 s.
+    config::BUILTIN_SETTINGS
+        .write()
+        .unwrap()
+        .entry("register-device".to_owned())
+        .or_insert_with(|| "N".to_owned());
 }
 // -------------------------------------------------------------------------------------------
 

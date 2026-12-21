@@ -3064,16 +3064,14 @@ int versionCmp(String v1, String v2) {
   return bind.versionToNumber(v: v1) - bind.versionToNumber(v: v2);
 }
 
-// Monsieur Bricole Support: the internal app name has no spaces (Windows service name),
-// the window title shows the full brand name.
+// Monsieur Bricole Support: the window title must stay equal to the internal app name
+// (MonsieurBricoleSupport): the runner and the tray find the main window by its title.
+// The full brand name is shown by the logo in the main window.
 const kBrandDisplayName = 'Monsieur Bricole Support';
-String brandDisplayName() {
-  final name = bind.mainGetAppNameSync();
-  return name == 'MonsieurBricoleSupport' ? kBrandDisplayName : name;
-}
+String brandDisplayName() => bind.mainGetAppNameSync();
 
 String getWindowName({WindowType? overrideType}) {
-  final name = brandDisplayName();
+  final name = bind.mainGetAppNameSync();
   switch (overrideType ?? kWindowType) {
     case WindowType.Main:
       return name;
@@ -4130,7 +4128,7 @@ void earlyAssert() {
 // tagged "<rustdesk version>-mb<N>" (e.g. 1.5.5-mb1). Bump kBrandBuild for every new build;
 // the CI publishes the release with the matching tag. The official RustDesk updater stays
 // disabled (custom client), so the app is never replaced by the stock RustDesk.
-const kBrandBuild = 1;
+const kBrandBuild = 2;
 const kBrandReleasesApi =
     'https://api.github.com/repos/Nostradaseb/assistance-monsieurbricole/releases/latest';
 final brandNewVersion = ''.obs;
@@ -4173,7 +4171,11 @@ Future<void> brandCheckUpdate() async {
 
 void checkUpdate() {
   if (!isWeb && bind.mainGetAppNameSync() == 'MonsieurBricoleSupport') {
-    Timer(const Duration(seconds: 3), () => brandCheckUpdate());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Timer(const Duration(seconds: 10), () {
+        brandCheckUpdate().catchError((e) => debugPrint('brandCheckUpdate: $e'));
+      });
+    });
     return;
   }
   if (!isWeb) {
