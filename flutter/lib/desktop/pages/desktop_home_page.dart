@@ -439,6 +439,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         await start_service(true);
       });
     }
+    if (brandNewVersion.value.isNotEmpty &&
+        updateUrl.isNotEmpty &&
+        !isCardClosed) {
+      return buildInstallCard(
+          "Status",
+          "Nouvelle version de Monsieur Bricole Support disponible (${brandNewVersion.value}).",
+          "Mettre à jour", () async {
+        await launchUrl(Uri.parse(updateUrl));
+      }, closeButton: true);
+    }
     if (!bind.isCustomClient() &&
         updateUrl.isNotEmpty &&
         !isCardClosed &&

@@ -77,6 +77,9 @@ jobs:
     name: x86_64-pc-windows-msvc
     needs: [build-RustDeskTempTopMostWindow, generate-bridge]
     runs-on: windows-2022
+    permissions:
+      contents: write
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -274,3 +277,22 @@ jobs:
           name: MonsieurBricole-Support-windows-x64
           path: ./SignOutput
           if-no-files-found: error
+
+      - name: Publish release (tag <version>-mb<kBrandBuild>, skipped if it already exists)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          BUILD=$(sed -n 's/^const kBrandBuild = \([0-9]*\);.*/\1/p' flutter/lib/common.dart)
+          test -n "$BUILD"
+          TAG="${VERSION}-mb${BUILD}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists: bump kBrandBuild in flutter/lib/common.dart to publish a new one."
+            exit 0
+          fi
+          sha256sum ./SignOutput/MonsieurBricole-Support.exe
+          gh release create "$TAG" ./SignOutput/MonsieurBricole-Support.exe \
+            --target "${{ github.sha }}" \
+            --title "Monsieur Bricole Support $TAG" \
+            --notes "Monsieur Bricole Support (RustDesk ${VERSION}, AGPL-3.0), build mb${BUILD}. Source: this repository, commit ${{ github.sha }}."

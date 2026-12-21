@@ -4126,7 +4126,56 @@ void earlyAssert() {
   assert('\1' == '1');
 }
 
+// Monsieur Bricole Support updates: our builds are published as releases of our own fork,
+// tagged "<rustdesk version>-mb<N>" (e.g. 1.5.5-mb1). Bump kBrandBuild for every new build;
+// the CI publishes the release with the matching tag. The official RustDesk updater stays
+// disabled (custom client), so the app is never replaced by the stock RustDesk.
+const kBrandBuild = 1;
+const kBrandReleasesApi =
+    'https://api.github.com/repos/Nostradaseb/assistance-monsieurbricole/releases/latest';
+final brandNewVersion = ''.obs;
+
+int? _brandBuildFromTag(String tag) {
+  final m = RegExp(r'-mb(\d+)$').firstMatch(tag.trim());
+  return m == null ? null : int.tryParse(m.group(1)!);
+}
+
+Future<void> brandCheckUpdate() async {
+  try {
+    final resp = await http.get(Uri.parse(kBrandReleasesApi), headers: {
+      'Accept': 'application/vnd.github+json',
+      'User-Agent': 'MonsieurBricole-Support',
+    });
+    if (resp.statusCode != 200) return;
+    final data = jsonDecode(resp.body);
+    final tag = (data['tag_name'] ?? '').toString();
+    final build = _brandBuildFromTag(tag);
+    if (build == null || build <= kBrandBuild) return;
+    String url = (data['html_url'] ?? '').toString();
+    final assets = data['assets'];
+    if (assets is List) {
+      for (final a in assets) {
+        final name = (a['name'] ?? '').toString().toLowerCase();
+        if (name.endsWith('.exe')) {
+          url = (a['browser_download_url'] ?? url).toString();
+          break;
+        }
+      }
+    }
+    if (url.startsWith('https://github.com/Nostradaseb/assistance-monsieurbricole/')) {
+      brandNewVersion.value = tag;
+      stateGlobal.updateUrl.value = url;
+    }
+  } catch (e) {
+    debugPrint('brandCheckUpdate: $e');
+  }
+}
+
 void checkUpdate() {
+  if (!isWeb && bind.mainGetAppNameSync() == 'MonsieurBricoleSupport') {
+    Timer(const Duration(seconds: 3), () => brandCheckUpdate());
+    return;
+  }
   if (!isWeb) {
     if (!bind.isCustomClient()) {
       platformFFI.registerEventHandler(
