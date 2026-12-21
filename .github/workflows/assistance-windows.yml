@@ -107,6 +107,12 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      - name: Ensure unzip is available (needed by subosito/flutter-action)
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then choco install unzip -y --no-progress; fi
+          command -v unzip
+
       - name: Install flutter
         id: flutter
         # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
