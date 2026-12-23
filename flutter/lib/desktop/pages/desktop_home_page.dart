@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'package:auto_size_text/auto_size_text.dart';
+import 'package:flutter_hbb/desktop/widgets/mb_aide_mac.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
@@ -726,6 +727,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    if (isMacOS) {
+      // Assistance Monsieur Bricole : jeton du presse-papiers + écran d'aide des autorisations.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Timer(const Duration(seconds: 2), () {
+          if (mounted) mbDemarrageMac(context);
+        });
+      });
+    }
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();

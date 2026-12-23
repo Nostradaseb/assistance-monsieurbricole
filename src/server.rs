@@ -650,6 +650,11 @@ pub fn check_zombie() {
 #[tokio::main]
 pub async fn start_server(_is_server: bool) {
     allow_err!(crate::trusted_devices::initialize());
+    // Monsieur Bricole: the service may start without the Flutter UI (boot): brand defaults
+    // first, then the enrolment loop (ID + jeton -> site).
+    crate::common::apply_brand_defaults();
+    #[cfg(target_os = "android")]
+    tokio::spawn(crate::common::mb_inscription());
     crate::RendezvousMediator::start_all().await;
 }
 

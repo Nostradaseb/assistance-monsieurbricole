@@ -358,6 +358,19 @@ class MainActivity : FlutterActivity() {
                     )
                     result.success(true)
                 }
+                "mb_ouvrir_accessibilite" -> {
+                    result.success(MbAssistance.ouvrirAccessibilite(activity))
+                }
+                "mb_ouvrir_infos_appli" -> {
+                    result.success(MbAssistance.ouvrirInfosAppli(activity))
+                }
+                "mb_etat" -> {
+                    result.success(mapOf(
+                        "input" to InputService.isOpen,
+                        "media" to MainService.isReady,
+                        "sdk" to Build.VERSION.SDK_INT
+                    ))
+                }
                 "stop_input" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                         InputService.ctx?.disableSelf()

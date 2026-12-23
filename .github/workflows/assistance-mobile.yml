@@ -1,0 +1,455 @@
+name: Assistance Monsieur Bricole - Android et Mac
+
+# Lancement manuel seulement (gh workflow run). Chaque version = billet ITIL « Changement »,
+# numéro 1.5.5-mb<kBrandBuild>, notes dans .github/mb/notes-<tag>.md, version précédente gardée.
+on:
+  workflow_dispatch:
+    inputs:
+      publier:
+        description: "Publier la release (1.5.5-mbN) et mettre à jour la release « courant »"
+        type: boolean
+        default: true
+      mac:
+        description: "Construire aussi les dmg Mac"
+        type: boolean
+        default: true
+
+env:
+  RUST_VERSION: "1.75"
+  MAC_RUST_VERSION: "1.81"
+  CARGO_NDK_VERSION: "3.1.2"
+  LLVM_VERSION: "15.0.6"
+  FLUTTER_VERSION: "3.24.5"
+  ANDROID_FLUTTER_VERSION: "3.24.5"
+  FLUTTER_MACOS_ARM_VERSION: "3.44.9"
+  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+  VERSION: "1.5.5"
+  NDK_VERSION: "r28c"
+  # Point d'accès d'inscription (modifiable par une variable du dépôt MB_INSCRIPTION_URL)
+  MB_INSCRIPTION_URL: ${{ vars.MB_INSCRIPTION_URL || 'https://www.monsieurbricole.net/support/inscription' }}
+
+jobs:
+  generate-bridge:
+    uses: ./.github/workflows/bridge.yml
+    with:
+      use-cache: false
+
+  # Contrôle rapide du Dart (erreurs seulement), en parallèle des longues compilations.
+  analyse-dart:
+    needs: [generate-bridge]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: "stable"
+          flutter-version: ${{ env.ANDROID_FLUTTER_VERSION }}
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bridge-artifact
+          path: ./
+      - name: flutter analyze (erreurs seulement)
+        working-directory: flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-fatal-infos --no-fatal-warnings \
+            lib/common/mb_jeton.dart lib/mobile/pages/mb_accueil_page.dart \
+            lib/desktop/widgets/mb_aide_mac.dart lib/desktop/pages/desktop_home_page.dart \
+            lib/main.dart lib/common.dart
+
+  android-lib:
+    needs: [generate-bridge]
+    name: librustdesk ${{ matrix.job.target }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        job:
+          - { target: aarch64-linux-android, abi: arm64-v8a, script: ndk_arm64.sh }
+          - { target: armv7-linux-androideabi, abi: armeabi-v7a, script: ndk_arm.sh }
+          - { target: x86_64-linux-android, abi: x86_64, script: ndk_x64.sh }
+    steps:
+      - name: Free Disk Space (Ubuntu)
+        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+        with:
+          tool-cache: false
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake curl gcc-multilib git g++ g++-multilib \
+            libayatana-appindicator3-dev libasound2-dev libc6-dev libclang-dev libunwind-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgtk-3-dev libpulse-dev \
+            libva-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxdo-dev \
+            libxfixes-dev llvm-dev nasm ninja-build openjdk-17-jdk-headless pkg-config tree wget
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1
+        id: setup-ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: true
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgDirectory: /opt/artifacts/vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+          doNotCache: true
+
+      - name: Install vcpkg dependencies
+        env:
+          VCPKG_BINARY_SOURCES: clear
+        shell: bash
+        run: |
+          if ! ./flutter/build_android_deps.sh "${{ matrix.job.abi }}"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do echo "$_1:"; cat "$_1"; done
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bridge-artifact
+          path: ./
+
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: "rustfmt"
+
+      - name: Build rustdesk lib
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          rustup target add ${{ matrix.job.target }}
+          cargo install cargo-ndk --version ${{ env.CARGO_NDK_VERSION }} --locked
+          ./flutter/${{ matrix.job.script }}
+          ls -la ./target/${{ matrix.job.target }}/release/liblibrustdesk.so
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: librustdesk.so.${{ matrix.job.target }}
+          path: ./target/${{ matrix.job.target }}/release/liblibrustdesk.so
+
+  android-apk:
+    needs: [android-lib]
+    name: APK universel signé
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Free Disk Space (Ubuntu)
+        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+        with:
+          tool-cache: false
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openjdk-17-jdk-headless clang cmake ninja-build pkg-config
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: "stable"
+          flutter-version: ${{ env.ANDROID_FLUTTER_VERSION }}
+
+      - name: Patch flutter
+        run: |
+          cd $(dirname $(dirname $(which flutter)))
+          git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+
+      - name: Get Flutter packages (lockfile enforced)
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
+      - uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1
+        id: setup-ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: true
+
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bridge-artifact
+          path: ./
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: librustdesk.so.aarch64-linux-android
+          path: ./flutter/android/app/src/main/jniLibs/arm64-v8a
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: librustdesk.so.armv7-linux-androideabi
+          path: ./flutter/android/app/src/main/jniLibs/armeabi-v7a
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: librustdesk.so.x86_64-linux-android
+          path: ./flutter/android/app/src/main/jniLibs/x86_64
+
+      - name: Build APK
+        shell: bash
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          export PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
+          BUILD=$(sed -n 's/^const kBrandBuild = \([0-9]*\);.*/\1/p' flutter/lib/common.dart)
+          test -n "$BUILD"
+          echo "BUILD=$BUILD" >> $GITHUB_ENV
+          sed -i "s/org.gradle.jvmargs=-Xmx1024M/org.gradle.jvmargs=-Xmx2g/g" ./flutter/android/gradle.properties
+          # Signé en debug par Gradle, puis re-signé avec notre clé (apksigner) plus bas.
+          sed -i "s/signingConfigs.release/signingConfigs.debug/g" ./flutter/android/app/build.gradle
+          SYS=${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib
+          J=./flutter/android/app/src/main/jniLibs
+          mv $J/arm64-v8a/liblibrustdesk.so $J/arm64-v8a/librustdesk.so
+          cp $SYS/aarch64-linux-android/libc++_shared.so $J/arm64-v8a/
+          mv $J/armeabi-v7a/liblibrustdesk.so $J/armeabi-v7a/librustdesk.so
+          cp $SYS/arm-linux-androideabi/libc++_shared.so $J/armeabi-v7a/
+          mv $J/x86_64/liblibrustdesk.so $J/x86_64/librustdesk.so
+          cp $SYS/x86_64-linux-android/libc++_shared.so $J/x86_64/
+          pushd flutter
+          flutter build apk --release --target-platform android-arm64,android-arm,android-x64 \
+            --build-name "${VERSION}-mb${BUILD}" --build-number "$((155500 + BUILD))"
+          popd
+          mkdir -p sortie
+          cp ./flutter/build/app/outputs/flutter-apk/app-release.apk sortie/non-signe.apk
+
+      - name: Sign APK (apksigner, clé Monsieur Bricole)
+        shell: bash
+        env:
+          ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          ANDROID_KEY_STORE_PASSWORD: ${{ secrets.ANDROID_KEY_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_ALIAS: ${{ secrets.ANDROID_ALIAS }}
+        run: |
+          test -n "$ANDROID_SIGNING_KEY"
+          BT=/usr/local/lib/android/sdk/build-tools/$(ls /usr/local/lib/android/sdk/build-tools/ | sort -V | tail -n 1)
+          echo "$ANDROID_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/cle.jks"
+          $BT/zipalign -p -f 4 sortie/non-signe.apk sortie/aligne.apk
+          $BT/apksigner sign --ks "$RUNNER_TEMP/cle.jks" --ks-key-alias "$ANDROID_ALIAS" \
+            --ks-pass env:ANDROID_KEY_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --out sortie/Assistance-MonsieurBricole.apk sortie/aligne.apk
+          rm -f "$RUNNER_TEMP/cle.jks" sortie/aligne.apk sortie/non-signe.apk
+          $BT/apksigner verify --verbose --print-certs sortie/Assistance-MonsieurBricole.apk
+          $BT/aapt2 dump badging sortie/Assistance-MonsieurBricole.apk | head -5 || true
+          sha256sum sortie/Assistance-MonsieurBricole.apk
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Assistance-MonsieurBricole-android
+          path: sortie/Assistance-MonsieurBricole.apk
+          if-no-files-found: error
+
+  macos:
+    if: ${{ inputs.mac }}
+    needs: [generate-bridge]
+    name: Mac ${{ matrix.job.arch }}
+    runs-on: ${{ matrix.job.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        job:
+          - { target: x86_64-apple-darwin, os: macos-26-intel, extra-build-args: "", arch: x86_64, nom: Intel }
+          - { target: aarch64-apple-darwin, os: macos-26, extra-build-args: "--screencapturekit", arch: aarch64, nom: AppleSilicon }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install build runtime
+        run: |
+          brew install llvm create-dmg
+          command -v pkg-config >/dev/null || brew install pkg-config
+
+      - name: Install NASM
+        run: |
+          wget https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/macosx/nasm-2.16.03-macosx.zip
+          echo "0d29bcd8a5fc617333f4549c7c1f93d1866a4a0915c40359e0a8585bb1a5aa75  nasm-2.16.03-macosx.zip" | shasum -a 256 -c -
+          unzip nasm-2.16.03-macosx.zip
+          sudo cp nasm-2.16.03/nasm /usr/local/bin/nasm
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: "stable"
+          flutter-version: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_MACOS_ARM_VERSION || env.FLUTTER_VERSION }}
+
+      - name: Keep CocoaPods for Flutter 3.44 (arm64)
+        if: ${{ matrix.job.arch == 'aarch64' }}
+        run: flutter config --no-enable-swift-package-manager
+
+      - name: Patch flutter
+        if: ${{ matrix.job.arch == 'x86_64' }}
+        run: |
+          cd $(dirname $(dirname $(which flutter)))
+          git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+
+      - name: Workaround for flutter issue
+        shell: bash
+        run: |
+          cd "$(dirname "$(which flutter)")"
+          sed -i -e 's/_setFramesEnabledState(false);/\/\/_setFramesEnabledState(false);/g' ../packages/flutter/lib/src/scheduler/binding.dart
+
+      - name: Patch RustDesk sources for Flutter 3.44 (arm64)
+        if: ${{ matrix.job.arch == 'aarch64' }}
+        shell: bash
+        run: |
+          brew install gnu-sed
+          export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
+          bash .github/patches/apply_flutter_3.44_source_patches.sh
+
+      - name: Get Flutter packages (lockfile enforced)
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.MAC_RUST_VERSION }}
+          targets: ${{ matrix.job.target }}
+          components: "rustfmt"
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ matrix.job.arch == 'aarch64' && 'bridge-artifact-flutter-3.44' || 'bridge-artifact' }}
+          path: ./
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+          doNotCache: true
+
+      - name: Install vcpkg dependencies
+        env:
+          VCPKG_BINARY_SOURCES: clear
+        run: |
+          if ! $VCPKG_ROOT/vcpkg install --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do echo "$_1:"; cat "$_1"; done
+            exit 1
+          fi
+
+      - name: Build rustdesk
+        run: |
+          if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ]; then
+            MIN_MACOS_VERSION="12.3"
+            sed -i -e "s/MACOSX_DEPLOYMENT_TARGET\=[0-9]*.[0-9]*/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}/" build.py
+            sed -i -e "s/platform :osx, '.*'/platform :osx, '${MIN_MACOS_VERSION}'/" flutter/macos/Podfile
+            sed -i -e "s/osx_minimum_system_version = \"[0-9]*.[0-9]*\"/osx_minimum_system_version = \"${MIN_MACOS_VERSION}\"/" Cargo.toml
+            sed -i -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
+            echo "MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}" >> "$GITHUB_ENV"
+          fi
+          ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
+
+      - name: Rename bundle, icon, ad-hoc signature, dmg
+        shell: bash
+        run: |
+          set -e
+          R=./flutter/build/macos/Build/Products/Release
+          APP=$R/MonsieurBricoleSupport.app
+          mv "$R/RustDesk.app" "$APP"
+          # Le code Rust attend /Applications/<APP_NAME>.app/Contents/MacOS/<APP_NAME>
+          mv "$APP/Contents/MacOS/RustDesk" "$APP/Contents/MacOS/MonsieurBricoleSupport"
+          P="$APP/Contents/Info.plist"
+          plutil -replace CFBundleExecutable -string MonsieurBricoleSupport "$P"
+          plutil -replace CFBundleName -string MonsieurBricoleSupport "$P"
+          plutil -replace CFBundleDisplayName -string "Assistance Monsieur Bricole" "$P" || plutil -insert CFBundleDisplayName -string "Assistance Monsieur Bricole" "$P"
+          plutil -replace CFBundleIdentifier -string net.monsieurbricole.assistance "$P"
+          # Icône Monsieur Bricole
+          ICO=$RUNNER_TEMP/AppIcon.iconset; mkdir -p "$ICO"
+          for s in 16 32 128 256 512; do
+            sips -z $s $s res/mb/icone-1024.png --out "$ICO/icon_${s}x${s}.png" >/dev/null
+            sips -z $((s*2)) $((s*2)) res/mb/icone-1024.png --out "$ICO/icon_${s}x${s}@2x.png" >/dev/null
+          done
+          iconutil -c icns "$ICO" -o "$APP/Contents/Resources/AppIcon.icns"
+          plutil -remove CFBundleIconName "$P" || true
+          plutil -replace CFBundleIconFile -string AppIcon "$P" || plutil -insert CFBundleIconFile -string AppIcon "$P"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          plutil -p "$P" | grep -E "CFBundle(Executable|Identifier|Name|DisplayName|ShortVersionString|URLSchemes)" -A3 || true
+          mkdir -p sortie
+          DMG=sortie/Assistance-MonsieurBricole-Mac-${{ matrix.job.nom }}.dmg
+          CREATE_DMG="$(readlink -f "$(command -v create-dmg)")"
+          sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
+          create-dmg --volname "Assistance Monsieur Bricole" --icon "MonsieurBricoleSupport.app" 200 190 \
+            --hide-extension "MonsieurBricoleSupport.app" --window-size 800 400 --app-drop-link 600 185 \
+            "$DMG" "$APP"
+          shasum -a 256 "$DMG"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Assistance-MonsieurBricole-mac-${{ matrix.job.arch }}
+          path: sortie/*.dmg
+          if-no-files-found: error
+
+  publier:
+    if: ${{ inputs.publier && !cancelled() && needs.android-apk.result == 'success' }}
+    needs: [android-apk, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: Assistance-MonsieurBricole-*
+          path: sortie
+          merge-multiple: true
+      - name: Release 1.5.5-mbN (jamais écrasée) + release « courant » (URL stables)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          ls -la sortie
+          BUILD=$(sed -n 's/^const kBrandBuild = \([0-9]*\);.*/\1/p' flutter/lib/common.dart)
+          TAG="${VERSION}-mb${BUILD}"
+          NOTES=".github/mb/notes-${TAG}.md"
+          test -f "$NOTES"
+          sha256sum sortie/* | tee sortie/SHA256SUMS.txt
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "La release $TAG existe déjà : on ajoute seulement les fichiers manquants."
+            for f in sortie/*; do
+              gh release view "$TAG" --json assets -q '.assets[].name' | grep -qx "$(basename "$f")" || gh release upload "$TAG" "$f"
+            done
+          else
+            # --latest=false : /releases/latest reste la version Windows (mb3 la lit).
+            gh release create "$TAG" sortie/* --target "${{ github.sha }}" --latest=false \
+              --title "Assistance Monsieur Bricole $TAG (Android, Mac)" --notes-file "$NOTES"
+          fi
+          # Release « courant » : mêmes noms de fichiers à chaque version, pour une URL stable.
+          if ! gh release view courant >/dev/null 2>&1; then
+            gh release create courant --target "${{ github.sha }}" --prerelease --latest=false \
+              --title "Assistance Monsieur Bricole (version courante Android et Mac)" \
+              --notes "Copie de la dernière version publiée. Versions numérotées : releases 1.5.5-mbN."
+          fi
+          gh release upload courant sortie/* --clobber
+          gh release edit courant --notes "Copie de ${TAG} ($(date -u +%Y-%m-%d)). Notes : https://github.com/${GH_REPO}/releases/tag/${TAG}"

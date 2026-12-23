@@ -792,6 +792,7 @@ class InputService : AccessibilityService() {
         val layout = fakeEditTextForTextStateCalculation?.getLayout()
         Log.d(logTag, "fakeEditTextForTextStateCalculation layout:$layout")
         Log.d(logTag, "onServiceConnected!")
+        MbAssistance.accessibiliteActivee(this)
     }
 
     override fun onDestroy() {

@@ -22,6 +22,7 @@ import 'package:get/get.dart';
 import 'package:get/get_rx/src/rx_workers/utils/debouncer.dart';
 import 'package:provider/provider.dart';
 import 'package:uni_links/uni_links.dart';
+import 'common/mb_jeton.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -2258,6 +2259,14 @@ setEnvTerminalAdmin() {
 
 // uri link handler
 bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
+  // Assistance Monsieur Bricole : mbaide://lier?jeton=… relie l'app au compte du client.
+  if (mbLienProfond(uri ??
+      (uriString != null ? Uri.tryParse(uriString) : null) ??
+      (cmdArgs != null && cmdArgs.isNotEmpty
+          ? Uri.tryParse(cmdArgs[0])
+          : null))) {
+    return true;
+  }
   List<String>? args;
   if (cmdArgs != null && cmdArgs.isNotEmpty) {
     args = cmdArgs;
@@ -3068,7 +3077,8 @@ int versionCmp(String v1, String v2) {
 // (MonsieurBricoleSupport): the runner and the tray find the main window by its title.
 // The full brand name is shown by the logo in the main window.
 const kBrandDisplayName = 'Monsieur Bricole Support';
-String brandDisplayName() => bind.mainGetAppNameSync();
+String brandDisplayName() =>
+    isAndroid ? 'Assistance Monsieur Bricole' : bind.mainGetAppNameSync();
 
 String getWindowName({WindowType? overrideType}) {
   final name = bind.mainGetAppNameSync();
@@ -4128,9 +4138,12 @@ void earlyAssert() {
 // tagged "<rustdesk version>-mb<N>" (e.g. 1.5.5-mb1). Bump kBrandBuild for every new build;
 // the CI publishes the release with the matching tag. The official RustDesk updater stays
 // disabled (custom client), so the app is never replaced by the stock RustDesk.
-const kBrandBuild = 3;
+// Since mb4 (2026-12-23) a release may hold only some platforms (Android/Mac releases are not
+// marked "latest", Windows keeps its own): the app scans the recent releases and takes the
+// highest -mbN that has a file for this platform.
+const kBrandBuild = 4;
 const kBrandReleasesApi =
-    'https://api.github.com/repos/Nostradaseb/assistance-monsieurbricole/releases/latest';
+    'https://api.github.com/repos/Nostradaseb/assistance-monsieurbricole/releases?per_page=20';
 final brandNewVersion = ''.obs;
 
 int? _brandBuildFromTag(String tag) {
@@ -4145,24 +4158,35 @@ Future<void> brandCheckUpdate() async {
       'User-Agent': 'MonsieurBricole-Support',
     });
     if (resp.statusCode != 200) return;
-    final data = jsonDecode(resp.body);
-    final tag = (data['tag_name'] ?? '').toString();
-    final build = _brandBuildFromTag(tag);
-    if (build == null || build <= kBrandBuild) return;
-    String url = (data['html_url'] ?? '').toString();
-    final assets = data['assets'];
-    if (assets is List) {
+    final releases = jsonDecode(resp.body);
+    if (releases is! List) return;
+    final ext = isAndroid ? '.apk' : (isMacOS ? '.dmg' : '.exe');
+    int best = kBrandBuild;
+    String bestTag = '';
+    String bestUrl = '';
+    for (final data in releases) {
+      if (data is! Map || data['draft'] == true) continue;
+      final tag = (data['tag_name'] ?? '').toString();
+      final build = _brandBuildFromTag(tag);
+      if (build == null || build <= best) continue;
+      final assets = data['assets'];
+      if (assets is! List) continue;
       for (final a in assets) {
         final name = (a['name'] ?? '').toString().toLowerCase();
-        if (name.endsWith('.exe')) {
-          url = (a['browser_download_url'] ?? url).toString();
+        final url = (a['browser_download_url'] ?? '').toString();
+        if (name.endsWith(ext) &&
+            url.startsWith(
+                'https://github.com/Nostradaseb/assistance-monsieurbricole/')) {
+          best = build;
+          bestTag = tag;
+          bestUrl = url;
           break;
         }
       }
     }
-    if (url.startsWith('https://github.com/Nostradaseb/assistance-monsieurbricole/')) {
-      brandNewVersion.value = tag;
-      stateGlobal.updateUrl.value = url;
+    if (bestUrl.isNotEmpty) {
+      brandNewVersion.value = bestTag;
+      stateGlobal.updateUrl.value = bestUrl;
     }
   } catch (e) {
     debugPrint('brandCheckUpdate: $e');

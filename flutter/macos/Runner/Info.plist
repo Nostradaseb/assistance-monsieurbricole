@@ -30,6 +30,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>rustdesk</string>
+				<string>mbaide</string>
 			</array>
 		</dict>
 	</array>

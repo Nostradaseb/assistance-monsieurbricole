@@ -2524,58 +2524,136 @@ const BRAND_RELAY_SERVER: &str = "207.236.122.139:21117";
 // Public key of the self-hosted hbbs (public by design, not a secret).
 const BRAND_KEY: &str = "uDqtY9NxrWCxEv5x7Zp09K7QlyRuv0ZKsaBkHgG7yX4=";
 
-fn apply_brand_defaults() {
+pub fn apply_brand_defaults() {
     *config::APP_NAME.write().unwrap() = BRAND_APP_NAME.to_owned();
     let mut defaults = config::DEFAULT_SETTINGS.write().unwrap();
     for (k, v) in [
         ("custom-rendezvous-server", BRAND_RENDEZVOUS_SERVER),
         ("relay-server", BRAND_RELAY_SERVER),
         ("key", BRAND_KEY),
-        // Accept both: the per-computer permanent password (sent at enrolment, see
+        // Desktop: accept both, the per-computer permanent password (sent at enrolment, see
         // mb_inscription) and, as a fallback, a click on "Accept".
-        ("approve-mode", ""),
+        // Android (OP 2026-12-23): the phone owner touches "Accepter" for every session.
+        ("approve-mode", if cfg!(target_os = "android") { "click" } else { "" }),
     ] {
         defaults.entry(k.to_owned()).or_insert_with(|| v.to_owned());
     }
     drop(defaults);
+    let mut builtin = config::BUILTIN_SETTINGS.write().unwrap();
     // No API server on our side: without this the client derives http://<host>:21124 and
     // retries sysinfo/heartbeat every 15 s.
-    config::BUILTIN_SETTINGS
-        .write()
-        .unwrap()
+    builtin
         .entry("register-device".to_owned())
         .or_insert_with(|| "N".to_owned());
+    drop(builtin);
+    // Android: the app only receives help (no outgoing connections, no address book).
+    #[cfg(target_os = "android")]
+    config::HARD_SETTINGS
+        .write()
+        .unwrap()
+        .entry("conn-type".to_owned())
+        .or_insert_with(|| "incoming".to_owned());
 }
 
-/// Unattended access (OP 2026-12-22): on first run, the app creates its own random
-/// permanent password, unique to this computer, and sends it with the ID over HTTPS to
-/// monsieurbricole.net. The technician can then connect without anyone dictating a code.
-/// Retries every minute until the site confirms; a new password is made on each fresh start
-/// until one is confirmed, so the stored password always matches what the site received.
-const MB_INSCRIPTION_URL: &str = "https://www.monsieurbricole.net/support/inscription";
+/// Enrolment (OP 2026-12-22, extended 2026-12-23 for Android and Mac).
+/// On first run, the app creates its own random permanent password, unique to this device,
+/// and POSTs it with the ID over HTTPS to the site:
+///   {"id", "mdp", "nom", "version", "plateforme": windows|android|macos, "jeton"}
+/// The site answers {"ok":true, "relie":bool, "prenom":"..."}.
+/// "jeton" is the member's one-time token (option "mb-jeton"), set by the app when it finds
+/// "MB-AIDE:<jeton>" in the clipboard or receives mbaide://lier?jeton=<jeton>. A new token
+/// makes a new enrolment (with a new password, so the site always holds the current one).
+/// The URL can be changed at build time (env MB_INSCRIPTION_URL) or by the option
+/// "mb-inscription-url" (https only).
+const MB_INSCRIPTION_URL_DEFAUT: &str = match option_env!("MB_INSCRIPTION_URL") {
+    Some(u) => u,
+    None => "https://www.monsieurbricole.net/support/inscription",
+};
+
+fn mb_inscription_url() -> String {
+    let u = Config::get_option("mb-inscription-url");
+    if u.starts_with("https://") {
+        u
+    } else {
+        MB_INSCRIPTION_URL_DEFAUT.to_owned()
+    }
+}
+
+fn mb_plateforme() -> &'static str {
+    if cfg!(target_os = "android") {
+        "android"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(windows) {
+        "windows"
+    } else {
+        "linux"
+    }
+}
 
 pub async fn mb_inscription() {
-    if Config::get_option("mb-inscrit") == "Y" {
+    static EN_COURS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if EN_COURS.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
-    let mdp = Config::get_auto_password(16);
-    if !Config::set_permanent_password(&mdp) {
-        log::error!("mb_inscription: permanent password refused");
-        return;
-    }
+    // Password made for the enrolment in progress (kept across retries until confirmed).
+    let mut mdp = String::new();
+    let mut mdp_pour_jeton = String::new();
     loop {
+        let inscrit = Config::get_option("mb-inscrit") == "Y";
+        let jeton = Config::get_option("mb-jeton");
+        let jeton_envoye = Config::get_option("mb-jeton-envoye");
+        let a_faire = !inscrit || (!jeton.is_empty() && jeton != jeton_envoye);
         let id = Config::get_id();
-        let corps = json!({ "id": id, "mdp": mdp, "nom": hostname(), "version": crate::VERSION }).to_string();
-        match post_request(MB_INSCRIPTION_URL.to_owned(), corps, "").await {
-            Ok(r) if r.contains("\"ok\":true") => {
-                Config::set_option("mb-inscrit".to_owned(), "Y".to_owned());
-                log::info!("mb_inscription: done for {}", id);
-                return;
+        if a_faire && !id.is_empty() {
+            if mdp.is_empty() || mdp_pour_jeton != jeton {
+                mdp = Config::get_auto_password(16);
+                mdp_pour_jeton = jeton.clone();
+                if !Config::set_permanent_password(&mdp) {
+                    log::error!("mb_inscription: permanent password refused");
+                    EN_COURS.store(false, std::sync::atomic::Ordering::SeqCst);
+                    return;
+                }
             }
-            Ok(r) => log::warn!("mb_inscription: unexpected reply {}", r),
-            Err(e) => log::warn!("mb_inscription: {}", e),
+            let corps = json!({
+                "id": id,
+                "mdp": mdp,
+                "nom": hostname(),
+                "version": crate::VERSION,
+                "plateforme": mb_plateforme(),
+                "jeton": jeton,
+            })
+            .to_string();
+            let mut ok = false;
+            match post_request(mb_inscription_url(), corps, "").await {
+                Ok(r) if r.contains("\"ok\":true") => {
+                    ok = true;
+                    Config::set_option("mb-inscrit".to_owned(), "Y".to_owned());
+                    if !jeton.is_empty() {
+                        Config::set_option("mb-jeton-envoye".to_owned(), jeton.clone());
+                    }
+                    let relie = r.contains("\"relie\":true");
+                    if relie {
+                        Config::set_option("mb-relie".to_owned(), "Y".to_owned());
+                        if let Ok(v) = serde_json::from_str::<Value>(&r) {
+                            if let Some(p) = v.get("prenom").and_then(|p| p.as_str()) {
+                                Config::set_option("mb-prenom".to_owned(), p.to_owned());
+                            }
+                        }
+                    }
+                    mdp.clear();
+                    log::info!("mb_inscription: done for {} (relie: {})", id, relie);
+                }
+                Ok(r) => log::warn!("mb_inscription: unexpected reply {}", r),
+                Err(e) => log::warn!("mb_inscription: {}", e),
+            }
+            if !ok {
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                continue;
+            }
         }
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        // Cheap check for a new token (set by the app) every few seconds.
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
     }
 }
 // -------------------------------------------------------------------------------------------
