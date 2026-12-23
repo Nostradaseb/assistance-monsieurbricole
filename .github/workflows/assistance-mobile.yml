@@ -1,8 +1,12 @@
 name: Assistance Monsieur Bricole - Android et Mac
 
-# Lancement manuel seulement (gh workflow run). Chaque version = billet ITIL « Changement »,
+# Lancement : poussée sur la branche assistance-mobile (ou manuel quand le fichier sera sur la
+# branche par défaut). Chaque version = billet ITIL « Changement »,
 # numéro 1.5.5-mb<kBrandBuild>, notes dans .github/mb/notes-<tag>.md, version précédente gardée.
 on:
+  push:
+    branches: [assistance-mobile]
+    paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
       publier:
@@ -267,7 +271,7 @@ jobs:
           if-no-files-found: error
 
   macos:
-    if: ${{ inputs.mac }}
+    if: ${{ github.event_name == 'push' || inputs.mac }}
     needs: [generate-bridge]
     name: Mac ${{ matrix.job.arch }}
     runs-on: ${{ matrix.job.os }}
@@ -408,7 +412,7 @@ jobs:
           if-no-files-found: error
 
   publier:
-    if: ${{ inputs.publier && !cancelled() && needs.android-apk.result == 'success' }}
+    if: ${{ (github.event_name == 'push' || inputs.publier) && !cancelled() && needs.android-apk.result == 'success' }}
     needs: [android-apk, macos]
     runs-on: ubuntu-24.04
     permissions:
