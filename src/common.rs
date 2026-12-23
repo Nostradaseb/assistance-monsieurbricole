@@ -2531,8 +2531,9 @@ fn apply_brand_defaults() {
         ("custom-rendezvous-server", BRAND_RENDEZVOUS_SERVER),
         ("relay-server", BRAND_RELAY_SERVER),
         ("key", BRAND_KEY),
-        // No password to dictate: the customer clicks "Accept" on each incoming connection.
-        ("approve-mode", "click"),
+        // Accept both: the per-computer permanent password (sent at enrolment, see
+        // mb_inscription) and, as a fallback, a click on "Accept".
+        ("approve-mode", ""),
     ] {
         defaults.entry(k.to_owned()).or_insert_with(|| v.to_owned());
     }
@@ -2544,6 +2545,38 @@ fn apply_brand_defaults() {
         .unwrap()
         .entry("register-device".to_owned())
         .or_insert_with(|| "N".to_owned());
+}
+
+/// Unattended access (OP 2026-12-22): on first run, the app creates its own random
+/// permanent password, unique to this computer, and sends it with the ID over HTTPS to
+/// monsieurbricole.net. The technician can then connect without anyone dictating a code.
+/// Retries every minute until the site confirms; a new password is made on each fresh start
+/// until one is confirmed, so the stored password always matches what the site received.
+const MB_INSCRIPTION_URL: &str = "https://www.monsieurbricole.net/api/support/inscription";
+
+pub async fn mb_inscription() {
+    if Config::get_option("mb-inscrit") == "Y" {
+        return;
+    }
+    let mdp = Config::get_auto_password(16);
+    if !Config::set_permanent_password(&mdp) {
+        log::error!("mb_inscription: permanent password refused");
+        return;
+    }
+    loop {
+        let id = Config::get_id();
+        let corps = json!({ "id": id, "mdp": mdp, "nom": hostname(), "version": crate::VERSION }).to_string();
+        match post_request(MB_INSCRIPTION_URL.to_owned(), corps, "").await {
+            Ok(r) if r.contains("\"ok\":true") => {
+                Config::set_option("mb-inscrit".to_owned(), "Y".to_owned());
+                log::info!("mb_inscription: done for {}", id);
+                return;
+            }
+            Ok(r) => log::warn!("mb_inscription: unexpected reply {}", r),
+            Err(e) => log::warn!("mb_inscription: {}", e),
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    }
 }
 // -------------------------------------------------------------------------------------------
 

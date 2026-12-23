@@ -4128,7 +4128,7 @@ void earlyAssert() {
 // tagged "<rustdesk version>-mb<N>" (e.g. 1.5.5-mb1). Bump kBrandBuild for every new build;
 // the CI publishes the release with the matching tag. The official RustDesk updater stays
 // disabled (custom client), so the app is never replaced by the stock RustDesk.
-const kBrandBuild = 2;
+const kBrandBuild = 3;
 const kBrandReleasesApi =
     'https://api.github.com/repos/Nostradaseb/assistance-monsieurbricole/releases/latest';
 final brandNewVersion = ''.obs;
