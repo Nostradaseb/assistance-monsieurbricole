@@ -2552,7 +2552,7 @@ fn apply_brand_defaults() {
 /// monsieurbricole.net. The technician can then connect without anyone dictating a code.
 /// Retries every minute until the site confirms; a new password is made on each fresh start
 /// until one is confirmed, so the stored password always matches what the site received.
-const MB_INSCRIPTION_URL: &str = "https://www.monsieurbricole.net/api/support/inscription";
+const MB_INSCRIPTION_URL: &str = "https://www.monsieurbricole.net/support/inscription";
 
 pub async fn mb_inscription() {
     if Config::get_option("mb-inscrit") == "Y" {
