@@ -102,6 +102,9 @@ class _MbAccueilPageState extends State<MbAccueilPage>
         _id = id;
         _premierEtat = true;
       });
+      // Une fois prêt, toute autorisation perdue plus tard (redémarrage, Android 14 qui
+      // redemande le partage d'écran) rouvre son écran système toute seule.
+      if (_etape == _Etape.pret) _dejaOuvert.clear();
       _ouvrirAuto();
     } catch (e) {
       debugPrint('MbAccueil._rafraichir: $e');
@@ -195,7 +198,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
       case _Etape.controle:
         titre = 'Permettre l’aide sur l’écran';
         texte =
-            'Android va ouvrir un réglage.\n\n1. Touchez l’interrupteur « Assistance Monsieur Bricole ».\n2. Touchez « Autoriser ».\n\nL’application revient toute seule.';
+            'Android ouvre le réglage « Accessibilité ».\n\n1. Touchez « Assistance Monsieur Bricole ».\n2. Activez l’interrupteur.\n3. Touchez « Autoriser ».\n\nL’application revient toute seule.';
         bouton = 'Ouvrir le réglage';
         dessin = _dessinInterrupteur();
         break;
@@ -315,6 +318,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
       value: gFFI.serverModel,
       child: Consumer<ServerModel>(
         builder: (context, serverModel, _) => SingleChildScrollView(
+          controller: gFFI.serverModel.controller,
           padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

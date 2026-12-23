@@ -68,6 +68,7 @@ jobs:
     needs: [generate-bridge]
     name: librustdesk ${{ matrix.job.target }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -153,6 +154,7 @@ jobs:
     needs: [android-lib]
     name: APK universel signé
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - name: Free Disk Space (Ubuntu)
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
@@ -166,6 +168,7 @@ jobs:
           swap-storage: false
 
       - name: Install dependencies
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y openjdk-17-jdk-headless clang cmake ninja-build pkg-config
@@ -275,12 +278,13 @@ jobs:
     needs: [generate-bridge]
     name: Mac ${{ matrix.job.arch }}
     runs-on: ${{ matrix.job.os }}
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         job:
-          - { target: x86_64-apple-darwin, os: macos-26-intel, extra-build-args: "", arch: x86_64, nom: Intel }
-          - { target: aarch64-apple-darwin, os: macos-26, extra-build-args: "--screencapturekit", arch: aarch64, nom: AppleSilicon }
+          - { target: x86_64-apple-darwin, os: macos-15-intel, extra-build-args: "", arch: x86_64, nom: Intel }
+          - { target: aarch64-apple-darwin, os: macos-15, extra-build-args: "--screencapturekit", arch: aarch64, nom: AppleSilicon }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -288,6 +292,10 @@ jobs:
           submodules: recursive
 
       - name: Install build runtime
+        timeout-minutes: 25
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
           brew install llvm create-dmg
           command -v pkg-config >/dev/null || brew install pkg-config

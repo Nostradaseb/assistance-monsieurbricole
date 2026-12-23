@@ -6,7 +6,8 @@ Première version pour téléphone Android et pour Mac. Windows reste en 1.5.5-m
 - Application « Assistance Monsieur Bricole », icône MB, nom de paquet net.monsieurbricole.assistance.
 - Serveur de rendez-vous, relais et clé publique de Monsieur Bricole intégrés : rien à configurer.
 - Premier lancement en 3 étapes guidées, avec dessins : avis (Android 13+), contrôle (accessibilité,
-  ouverture directe de l'interrupteur de l'app et retour automatique), partage de l'écran.
+  liste Accessibilité ouverte avec l'app en évidence, retour automatique dès l'activation),
+  partage de l'écran ; chaque écran système s'ouvre tout seul (redemandé seul s'il est perdu).
 - Aide intégrée pour l'interrupteur grisé d'Android 13+ (« Autoriser les paramètres restreints »).
 - Liaison automatique au compte du client : jeton « MB-AIDE:<jeton> » lu dans le presse-papiers ou
   lien mbaide://lier?jeton=<jeton> ; envoi de l'ID au site (/support/inscription, plateforme android).

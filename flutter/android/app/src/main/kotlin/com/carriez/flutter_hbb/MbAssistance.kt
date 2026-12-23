@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 
@@ -20,24 +21,20 @@ object MbAssistance {
     @Volatile
     var revenirApresAccessibilite = false
 
-    /** Ouvre directement l'interrupteur de NOTRE service (Android 11+), sinon la liste. */
+    /** Ouvre la liste Accessibilité avec NOTRE ligne mise en évidence.
+     *  (ACCESSIBILITY_DETAILS_SETTINGS exige une permission système : refusé sur Android 14,
+     *  constaté à l'émulateur le 2026-12-23.) */
     fun ouvrirAccessibilite(ctx: Context): Boolean {
         revenirApresAccessibilite = true
         val composant = ComponentName(ctx, InputService::class.java).flattenToString()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                ctx.startActivity(Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").apply {
-                    putExtra(Intent.EXTRA_COMPONENT_NAME, composant)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
-                return true
-            } catch (e: Exception) {
-                Log.w(TAG, "ACCESSIBILITY_DETAILS_SETTINGS: $e")
-            }
-        }
         return try {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // Surlignage de la ligne de l'app (Paramètres AOSP, Pixel, Samsung)
+                putExtra(":settings:fragment_args_key", composant)
+                putExtra(":settings:show_fragment_args", Bundle().apply {
+                    putString(":settings:fragment_args_key", composant)
+                })
             })
             true
         } catch (e: Exception) {
