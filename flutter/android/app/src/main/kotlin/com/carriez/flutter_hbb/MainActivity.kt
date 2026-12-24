@@ -385,6 +385,9 @@ class MainActivity : FlutterActivity() {
                     MbWebActivity.ouvrir(activity, url, titre)
                     result.success(true)
                 }
+                "mb_veille" -> {
+                    result.success(MbAssistance.veille(activity))
+                }
                 "mb_demander_batterie" -> {
                     result.success(MbAssistance.demanderBatterie(activity))
                 }

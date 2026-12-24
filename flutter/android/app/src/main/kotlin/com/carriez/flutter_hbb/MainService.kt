@@ -170,6 +170,10 @@ class MainService : Service() {
             "stop_capture" -> {
                 Log.d(logTag, "from rust:stop_capture")
                 stopCapture()
+                // Assistance MB : plus aucune séance → on rend le partage d'écran. Tant qu'il est
+                // tenu, Android masque le contenu des notifications (protection du partage d'écran) :
+                // l'OP ne pouvait plus ouvrir ses notifications (S23 Ultra, 2026-12-24).
+                mbLibererPartage()
             }
             "half_scale" -> {
                 val halfScale = arg1.toBoolean()
@@ -348,6 +352,11 @@ class MainService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d("whichService", "this service: ${Thread.currentThread()}")
         super.onStartCommand(intent, flags, startId)
+        if (intent?.action == ACT_MB_VEILLE) {
+            // Assistance MB : service au premier plan SANS partage d'écran (demandé à l'acceptation)
+            Log.d(logTag, "veille : poste joignable, aucun partage d'écran tenu")
+            FFI.startService()
+        }
         if (intent?.action == ACT_INIT_MEDIA_PROJECTION_AND_SERVICE) {
             if (intent.getBooleanExtra(EXT_INIT_FROM_BOOT, false)) {
                 FFI.startService()
@@ -569,6 +578,20 @@ class MainService : Service() {
 
     fun startCapture(): Boolean {
         return startCapture(false)
+    }
+
+    /** Rend le partage d'écran (fin de séance). Le service reste au premier plan, en veille. */
+    @Synchronized
+    fun mbLibererPartage() {
+        if (mediaProjection == null && !_isReady) return
+        Log.i(logTag, "mbLibererPartage : fin de séance, partage d'écran rendu")
+        cancelMediaProjectionRecovery()
+        virtualDisplay?.release()
+        virtualDisplay = null
+        releaseMediaProjection()
+        _isReady = false
+        setMediaProjectionForegroundService(false)
+        checkMediaPermission()
     }
 
     // Assistance MB : Android 14 donne un jeton de partage d'écran à usage unique. Après une

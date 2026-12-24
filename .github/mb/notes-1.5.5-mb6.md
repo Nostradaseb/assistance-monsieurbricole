@@ -1,7 +1,8 @@
 # Monsieur Bricole 1.5.5-mb6 (Android) : le portail Bricole
 
 L'application devient le portail Monsieur Bricole. Windows reste en 1.5.5-mb3.
-Comprend tous les correctifs de 1.5.5-mb5 (demande d'aide toujours visible, batterie, glissements).
+Comprend tous les correctifs de 1.5.5-mb5 (demande d'aide toujours visible, notifications du
+téléphone de nouveau utilisables : partage d'écran seulement pendant une séance, batterie, glissements).
 
 ## Accueil à grosses tuiles
 - Boutique, Services (Le Circuit), Centre 3D, Coffre à outils, Octet, Aide à distance.
