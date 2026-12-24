@@ -260,11 +260,6 @@ class MainActivity : FlutterActivity() {
         MbAssistance.traiterIntent(this, intent)
     }
 
-    override fun onStop() {
-        super.onStop()
-        MbAssistance.finDemande(this)
-    }
-
     override fun onDestroy() {
         documentPicker.close()
         Log.e(logTag, "onDestroy")
@@ -1059,6 +1054,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         super.onStop()
+        MbAssistance.finDemande(this)
         val disableFloatingWindow = FFI.getLocalOption("disable-floating-window") == "Y"
         if (!disableFloatingWindow && MainService.isReady) {
             startService(Intent(this, FloatingWindowService::class.java))

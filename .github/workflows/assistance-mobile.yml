@@ -5,7 +5,7 @@ name: Assistance Monsieur Bricole - Android et Mac
 # numéro 1.5.5-mb<kBrandBuild>, notes dans .github/mb/notes-<tag>.md, version précédente gardée.
 on:
   push:
-    branches: [assistance-mobile]
+    branches: [assistance-mobile, assistance-mobile-mb5]
     paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
