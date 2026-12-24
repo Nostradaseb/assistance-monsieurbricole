@@ -274,7 +274,8 @@ jobs:
           if-no-files-found: error
 
   macos:
-    if: ${{ github.event_name == 'push' || inputs.mac }}
+    # Poussée : Mac seulement si le message de commit contient [mac] (runners Mac souvent bloqués).
+    if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[mac]')) || inputs.mac }}
     needs: [generate-bridge]
     name: Mac ${{ matrix.job.arch }}
     runs-on: ${{ matrix.job.os }}
@@ -420,7 +421,9 @@ jobs:
           if-no-files-found: error
 
   publier:
-    if: ${{ (github.event_name == 'push' || inputs.publier) && !cancelled() && needs.android-apk.result == 'success' }}
+    # Poussée : publication seulement avec [publier] dans le message (sinon : APK en artefact,
+    # testé à l'émulateur, puis publié). Processus OP : tester AVANT de publier.
+    if: ${{ ((github.event_name == 'push' && contains(github.event.head_commit.message, '[publier]')) || inputs.publier) && !cancelled() && needs.android-apk.result == 'success' }}
     needs: [android-apk, macos]
     runs-on: ubuntu-24.04
     permissions:

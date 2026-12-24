@@ -106,6 +106,12 @@ class InputService : AccessibilityService() {
     private val wheelActionsQueue = LinkedList<GestureDescription>()
     private var isWheelActionsPolling = false
     private var isWaitingLongPress = false
+    // Assistance MB (2026-12-24) : un glissement rapide est tracé en entier puis envoyé d'un seul
+    // geste au relâchement (les gestes continués un mouvement à la fois se faisaient annuler).
+    // Le mode « en direct » ne sert qu'après un appui long (déplacer une icône).
+    @Volatile private var gesteEnDirect = false
+    private var downX = 0
+    private var downY = 0
 
     private var fakeEditTextForTextStateCalculation: EditText? = null
 
@@ -131,7 +137,7 @@ class InputService : AccessibilityService() {
             mouseX = x * SCREEN_INFO.scale
             mouseY = y * SCREEN_INFO.scale
             if (isWaitingLongPress) {
-                val delta = abs(oldX - mouseX) + abs(oldY - mouseY)
+                val delta = abs(downX - mouseX) + abs(downY - mouseY)
                 Log.d(logTag,"delta:$delta")
                 if (delta > 8) {
                     isWaitingLongPress = false
@@ -142,11 +148,17 @@ class InputService : AccessibilityService() {
         // left button down, was up
         if (mask == LEFT_DOWN) {
             isWaitingLongPress = true
+            gesteEnDirect = false
+            downX = mouseX
+            downY = mouseY
             timer.schedule(object : TimerTask() {
                 override fun run() {
-                    if (isWaitingLongPress) {
-                        isWaitingLongPress = false
-                        continueGesture(mouseX, mouseY)
+                    synchronized(this@InputService) {
+                        if (isWaitingLongPress && leftIsDown) {
+                            isWaitingLongPress = false
+                            gesteEnDirect = true
+                            continueGesture(mouseX, mouseY)
+                        }
                     }
                 }
             }, longPressDuration)
@@ -158,15 +170,26 @@ class InputService : AccessibilityService() {
 
         // left down, was down
         if (leftIsDown) {
-            continueGesture(mouseX, mouseY)
+            synchronized(this) {
+                if (gesteEnDirect || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    continueGesture(mouseX, mouseY)
+                } else if (mouseX != lastX || mouseY != lastY) {
+                    touchPath.lineTo(mouseX.toFloat(), mouseY.toFloat())
+                    lastX = mouseX
+                    lastY = mouseY
+                }
+            }
         }
 
         // left up, was down
         if (mask == LEFT_UP) {
             if (leftIsDown) {
-                leftIsDown = false
-                isWaitingLongPress = false
-                endGesture(mouseX, mouseY)
+                synchronized(this) {
+                    leftIsDown = false
+                    isWaitingLongPress = false
+                    gesteEnDirect = false
+                    endGesture(mouseX, mouseY)
+                }
                 return
             }
         }

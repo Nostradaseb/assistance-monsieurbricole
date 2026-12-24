@@ -3187,6 +3187,20 @@ pub mod server_side {
         jboolean::from(crate::server::is_clipboard_service_ok())
     }
 
+    /// Assistance Monsieur Bricole : Accepter / Refuser une demande entrante depuis la
+    /// notification ou l'activité, même quand l'interface Flutter n'a pas reçu la demande
+    /// (activité recréée, appli tuée puis relancée par le service).
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_ffi_FFI_mbLoginRes(
+        _env: JNIEnv,
+        _class: JClass,
+        conn_id: jni::sys::jint,
+        res: jboolean,
+    ) {
+        log::info!("mbLoginRes conn_id={} res={}", conn_id, res != 0);
+        super::cm_login_res(conn_id, res != 0);
+    }
+
     /// Keeps `enable-keyboard` in step with InputService when the Flutter UI is not running.
     #[no_mangle]
     pub unsafe extern "system" fn Java_ffi_FFI_setInputServiceOpen(

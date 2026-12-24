@@ -14,13 +14,12 @@ import '../../consts.dart';
 import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
 import 'home_page.dart';
-import 'server_page.dart' show ConnectionManager;
 
 const _vert = Color(0xFF0D2A1F);
 const _or = Color(0xFFD4A843);
 const _beige = Color(0xFFF5F0E4);
 
-enum _Etape { avis, controle, ecran, pret }
+enum _Etape { avis, batterie, controle, ecran, pret }
 
 class MbAccueilPage extends StatefulWidget {
   const MbAccueilPage({Key? key}) : super(key: key);
@@ -34,6 +33,9 @@ class _MbAccueilPageState extends State<MbAccueilPage>
   Timer? _minuterie;
   StreamSubscription? _liens;
   bool _avisOk = false;
+  bool _batterieOk = false; // exemptée, ou déjà demandée une fois (refus = on n'insiste pas)
+  bool _batterieLibre = true; // vraiment exemptée d'optimisation de batterie
+  String _etatClients = '';
   bool _controleOk = false;
   bool _ecranOk = false;
   bool _premierEtat = false;
@@ -86,6 +88,16 @@ class _MbAccueilPageState extends State<MbAccueilPage>
       final etat =
           await gFFI.invokeMethodWithResult<Map<dynamic, dynamic>>('mb_etat');
       final sdk = (etat?['sdk'] as int?) ?? 0;
+      final batterieLibre = etat?['batterie'] != false;
+      final batterieDemandee =
+          bind.mainGetLocalOption(key: 'mb-batterie-demandee') == 'Y';
+      // Demandes de connexion en attente, lues côté Rust : l'interface peut avoir été
+      // recréée après la demande (appli tuée, relancée par le service) sans l'avoir reçue.
+      final etatClients = await bind.cmGetClientsState();
+      if (etatClients != _etatClients) {
+        _etatClients = etatClients;
+        await gFFI.serverModel.updateClientState();
+      }
       final avis = sdk < 33 ||
           await AndroidPermissionManager.check(kAndroid13Notification);
       final relie = await mbRelie();
@@ -95,6 +107,8 @@ class _MbAccueilPageState extends State<MbAccueilPage>
       setState(() {
         _sdk = sdk;
         _avisOk = avis;
+        _batterieLibre = batterieLibre;
+        _batterieOk = batterieLibre || batterieDemandee;
         _controleOk = etat?['input'] == true;
         _ecranOk = etat?['media'] == true;
         _relie = relie;
@@ -113,6 +127,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
 
   _Etape get _etape {
     if (!_avisOk) return _Etape.avis;
+    if (!_batterieOk) return _Etape.batterie;
     if (!_controleOk) return _Etape.controle;
     if (!_ecranOk) return _Etape.ecran;
     return _Etape.pret;
@@ -123,7 +138,10 @@ class _MbAccueilPageState extends State<MbAccueilPage>
     if (e == _Etape.pret || _dejaOuvert.contains(e) || !_auPremierPlan) return;
     if (_auto?.isActive == true) return;
     // Le temps de lire l'explication et de voir le dessin.
-    _auto = Timer(Duration(milliseconds: e == _Etape.avis ? 1200 : 3500), () {
+    _auto = Timer(
+        Duration(
+            milliseconds:
+                (e == _Etape.avis || e == _Etape.batterie) ? 1200 : 3500), () {
       if (!mounted || !_auPremierPlan || _etape != e || _dejaOuvert.contains(e)) {
         return;
       }
@@ -136,6 +154,11 @@ class _MbAccueilPageState extends State<MbAccueilPage>
     switch (_etape) {
       case _Etape.avis:
         await AndroidPermissionManager.request(kAndroid13Notification);
+        break;
+      case _Etape.batterie:
+        // Une seule demande : si le client refuse, on passe quand même à la suite.
+        await bind.mainSetLocalOption(key: 'mb-batterie-demandee', value: 'Y');
+        await gFFI.invokeMethod('mb_demander_batterie');
         break;
       case _Etape.controle:
         setState(() => _controleDemande = true);
@@ -167,11 +190,30 @@ class _MbAccueilPageState extends State<MbAccueilPage>
         ),
       ),
       body: SafeArea(
-        child: !_premierEtat
-            ? const Center(child: CircularProgressIndicator(color: _vert))
-            : _etape == _Etape.pret
-                ? _pret()
-                : _etapes(),
+        child: ChangeNotifierProvider.value(
+          value: gFFI.serverModel,
+          child: Consumer<ServerModel>(builder: (context, serverModel, _) {
+            final demandes = serverModel.clients
+                .where((c) => !c.authorized && !c.disconnected)
+                .toList();
+            final actifs = serverModel.clients
+                .where((c) => c.authorized && !c.disconnected)
+                .toList();
+            // Une demande en attente passe AVANT tout le reste (étapes comprises) :
+            // c'est elle que le client doit voir en ouvrant l'app.
+            if (demandes.isNotEmpty) return _demande(demandes.first);
+            final contenu = !_premierEtat
+                ? const Center(child: CircularProgressIndicator(color: _vert))
+                : _etape == _Etape.pret
+                    ? _pret()
+                    : _etapes();
+            if (actifs.isEmpty) return contenu;
+            return Column(children: [
+              _enCours(actifs.first),
+              Expanded(child: contenu),
+            ]);
+          }),
+        ),
       ),
     );
   }
@@ -181,6 +223,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
     final etape = _etape;
     final liste = <_Etape>[
       if (_sdk >= 33) _Etape.avis,
+      if (!_batterieLibre || etape == _Etape.batterie) _Etape.batterie,
       _Etape.controle,
       _Etape.ecran,
     ];
@@ -194,6 +237,14 @@ class _MbAccueilPageState extends State<MbAccueilPage>
             'Pour vous prévenir quand Sébastien ou Octet veut vous aider.\n\nAndroid vous le demande : touchez « Autoriser ».';
         bouton = 'Continuer';
         dessin = _dessinFenetre('Autoriser les notifications ?', 'Autoriser');
+        break;
+      case _Etape.batterie:
+        titre = 'Rester joignable';
+        texte =
+            'Pour qu’Android n’endorme pas l’application la nuit : Sébastien ou Octet pourra vous joindre en tout temps.\n\nAndroid vous le demande : touchez « Autoriser ».';
+        bouton = 'Continuer';
+        dessin = _dessinFenetre(
+            'Laisser l’application fonctionner en arrière-plan ?', 'Autoriser');
         break;
       case _Etape.controle:
         titre = 'Permettre l’aide sur l’écran';
@@ -314,11 +365,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
     final montrerId = !_relie &&
         _id.isNotEmpty &&
         DateTime.now().difference(_debut) > const Duration(minutes: 2);
-    return ChangeNotifierProvider.value(
-      value: gFFI.serverModel,
-      child: Consumer<ServerModel>(
-        builder: (context, serverModel, _) => SingleChildScrollView(
-          controller: gFFI.serverModel.controller,
+    return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -350,7 +397,14 @@ class _MbAccueilPageState extends State<MbAccueilPage>
                     style: const TextStyle(fontSize: 17, color: _vert)),
               ],
               const SizedBox(height: 28),
-              if (serverModel.clients.isNotEmpty) const ConnectionManager(),
+              if (!_batterieLibre)
+                TextButton(
+                  onPressed: () => gFFI.invokeMethod('mb_demander_batterie'),
+                  child: const Text(
+                      'Android peut endormir l’application la nuit. Touchez ici pour l’en empêcher.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 15, color: _vert)),
+                ),
               if (montrerId) ...[
                 const SizedBox(height: 24),
                 Text('Numéro de cet appareil : ${_formaterId(_id)}',
@@ -360,8 +414,93 @@ class _MbAccueilPageState extends State<MbAccueilPage>
               ],
             ],
           ),
-        ),
+    );
+  }
+
+  // ---------------------------------------------------------------- demandes
+  Future<void> _repondre(Client c, bool oui) async {
+    gFFI.dialogManager.dismissByTag(getLoginDialogTag(c.id));
+    await gFFI.invokeMethod('mb_repondre', {'id': c.id, 'accepter': oui});
+    await Future.delayed(const Duration(milliseconds: 400));
+    _etatClients = '';
+    await _rafraichir();
+  }
+
+  Widget _demande(Client c) {
+    final qui = c.name.isNotEmpty ? c.name : 'Monsieur Bricole';
+    return SingleChildScrollView(
+      // ServerModel.scrollToBottom() vise ce contrôleur à chaque nouvelle demande.
+      controller: gFFI.serverModel.controller,
+      padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Icon(Icons.support_agent_rounded, color: _vert, size: 96),
+          const SizedBox(height: 16),
+          const Text('Demande d’aide',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 32, fontWeight: FontWeight.bold, color: _vert)),
+          const SizedBox(height: 14),
+          Text('$qui veut voir votre écran pour vous aider.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 22, color: Colors.black87)),
+          const SizedBox(height: 36),
+          SizedBox(
+            height: 80,
+            child: ElevatedButton.icon(
+              key: const ValueKey('mb-accepter'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _vert,
+                foregroundColor: _or,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              ),
+              onPressed: () => _repondre(c, true),
+              icon: const Icon(Icons.check_rounded, size: 36),
+              label: const Text('Accepter',
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 60,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.black54,
+                side: const BorderSide(color: Colors.black26, width: 2),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              ),
+              onPressed: () => _repondre(c, false),
+              child: const Text('Refuser', style: TextStyle(fontSize: 22)),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _enCours(Client c) {
+    final qui = c.name.isNotEmpty ? c.name : 'Monsieur Bricole';
+    return Container(
+      width: double.infinity,
+      color: _vert,
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      child: Row(children: [
+        const Icon(Icons.visibility_rounded, color: _or),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text('Aide en cours : $qui voit votre écran.',
+              style: const TextStyle(color: _beige, fontSize: 17)),
+        ),
+        TextButton(
+          onPressed: () => bind.cmCloseConnection(connId: c.id),
+          child: const Text('Terminer',
+              style: TextStyle(
+                  color: _or, fontSize: 17, fontWeight: FontWeight.bold)),
+        ),
+      ]),
     );
   }
 

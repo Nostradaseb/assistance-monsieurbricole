@@ -129,7 +129,7 @@ class MainService : Service() {
                     }
                     if (authorized) {
                         if (!isFileTransfer && !isStart) {
-                            startCapture()
+                            mbDemarrerCapture()
                         }
                         onClientAuthorizedNotification(id, type, username, peerId)
                     } else {
@@ -570,6 +570,26 @@ class MainService : Service() {
         return startCapture(false)
     }
 
+    // Assistance MB : Android 14 donne un jeton de partage d'écran à usage unique. Après une
+    // séance, le suivant manque : on le redemande (le client vient de toucher Accepter, l'app est
+    // au premier plan) et la capture démarre dès qu'il est donné (captureRestartPending).
+    @Synchronized
+    fun mbDemarrerCapture(): Boolean {
+        if (isStart) return true
+        if (mediaProjection != null) return startCapture()
+        Log.i(logTag, "mbDemarrerCapture : pas de partage d'écran, on le redemande")
+        captureRestartPending = true
+        captureRestartInVoiceCall = false
+        return try {
+            requestMediaProjection(true)
+            false
+        } catch (e: Exception) {
+            Log.w(logTag, "mbDemarrerCapture: $e")
+            captureRestartPending = false
+            false
+        }
+    }
+
     @Synchronized
     private fun startCapture(inVoiceCall: Boolean): Boolean {
         if (isStart) {
@@ -926,16 +946,8 @@ class MainService : Service() {
         username: String,
         peerId: String
     ) {
-        val notification = notificationBuilder
-            .setOngoing(false)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setContentTitle(translate("Do you accept?"))
-            .setContentText("$type:$username-$peerId")
-            // .setStyle(MediaStyle().setShowActionsInCompactView(0, 1))
-            // .addAction(R.drawable.check_blue, "check", genLoginRequestPendingIntent(true))
-            // .addAction(R.drawable.close_red, "close", genLoginRequestPendingIntent(false))
-            .build()
-        notificationManager.notify(getClientNotifyID(clientID), notification)
+        // Assistance MB : avis plein écran avec Accepter / Refuser (voir MbAssistance).
+        MbAssistance.notifierDemande(this, clientID, username, peerId)
     }
 
     private fun onClientAuthorizedNotification(

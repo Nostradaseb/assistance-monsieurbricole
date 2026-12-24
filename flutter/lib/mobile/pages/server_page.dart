@@ -955,6 +955,11 @@ void androidChannelInit() {
             gFFI.serverModel.updateClientState();
             break;
           }
+        case "mb_demandes_maj":
+          {
+            gFFI.serverModel.updateClientState();
+            break;
+          }
         case "on_state_changed":
           {
             var name = arguments["name"] as String;

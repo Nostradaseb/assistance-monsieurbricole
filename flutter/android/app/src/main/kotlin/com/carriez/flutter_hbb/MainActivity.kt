@@ -251,6 +251,18 @@ class MainActivity : FlutterActivity() {
             _rdClipboardManager = RdClipboardManager(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
             FFI.setClipboardManager(_rdClipboardManager!!)
         }
+        MbAssistance.traiterIntent(this, intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        MbAssistance.traiterIntent(this, intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        MbAssistance.finDemande(this)
     }
 
     override fun onDestroy() {
@@ -368,8 +380,18 @@ class MainActivity : FlutterActivity() {
                     result.success(mapOf(
                         "input" to InputService.isOpen,
                         "media" to MainService.isReady,
-                        "sdk" to Build.VERSION.SDK_INT
+                        "sdk" to Build.VERSION.SDK_INT,
+                        "batterie" to MbAssistance.batterieLibre(activity)
                     ))
+                }
+                "mb_demander_batterie" -> {
+                    result.success(MbAssistance.demanderBatterie(activity))
+                }
+                "mb_repondre" -> {
+                    val id = call.argument<Int>("id") ?: -1
+                    val oui = call.argument<Boolean>("accepter") ?: false
+                    if (id >= 0) MbAssistance.repondre(activity, id, oui)
+                    result.success(id >= 0)
                 }
                 "stop_input" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
