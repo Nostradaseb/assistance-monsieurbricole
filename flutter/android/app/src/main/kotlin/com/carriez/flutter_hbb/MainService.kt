@@ -131,6 +131,7 @@ class MainService : Service() {
                         if (!isFileTransfer && !isStart) {
                             mbDemarrerCapture()
                         }
+                        MbAssistance.demandeReglee(id)
                         onClientAuthorizedNotification(id, type, username, peerId)
                     } else {
                         loginRequestNotification(id, type, username, peerId)

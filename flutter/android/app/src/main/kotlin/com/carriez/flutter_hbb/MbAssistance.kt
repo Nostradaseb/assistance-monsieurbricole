@@ -48,6 +48,23 @@ class MbRefusReceiver : BroadcastReceiver() {
 object MbAssistance {
     private const val TAG = "MbAssistance"
 
+    // Portail (mb6) : la page web ouverte (MbWebActivity) affiche elle-même la demande par-dessus.
+    @Volatile
+    var ecouteurDemande: ((Int, String) -> Unit)? = null
+    private val enAttente = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, Long>>()
+
+    /** Demande encore sans réponse (moins de 10 minutes), pour la page qui revient au premier plan. */
+    fun demandeEnAttente(): Pair<Int, String>? {
+        val limite = System.currentTimeMillis() - 10 * 60 * 1000L
+        enAttente.entries.removeIf { it.value.second < limite }
+        return enAttente.entries.maxByOrNull { it.value.second }?.let { Pair(it.key, it.value.first) }
+    }
+
+    /** MainService : demande acceptée ailleurs (interface Flutter) ou séance ouverte. */
+    fun demandeReglee(id: Int) {
+        enAttente.remove(id)
+    }
+
     // ------------------------------------------------------------ demandes entrantes
     private fun canalDemandes(ctx: Context): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -86,6 +103,7 @@ object MbAssistance {
 
     /** Appelé par MainService quand une demande non autorisée arrive. */
     fun notifierDemande(ctx: Context, id: Int, nom: String, peerId: String) {
+        enAttente[id] = Pair(nom, System.currentTimeMillis())
         try {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val voir = PendingIntent.getActivity(ctx, id * 4 + 1, intentApp(ctx, id, null), flags)
@@ -124,6 +142,11 @@ object MbAssistance {
         } catch (e: Exception) {
             Log.e(TAG, "notifierDemande: $e")
         }
+        // Une page du portail est ouverte : elle montre la demande elle-même.
+        ecouteurDemande?.let { ecoute ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post { ecoute(id, nom) }
+            return
+        }
         // Et l'app elle-même par-dessus tout (Android le permet à une app dont le service
         // d'accessibilité est lié ; sinon l'avis plein écran prend le relais).
         try {
@@ -140,6 +163,7 @@ object MbAssistance {
 
     fun repondre(ctx: Context, id: Int, accepter: Boolean) {
         Log.i(TAG, "réponse à la demande $id : $accepter")
+        enAttente.remove(id)
         try {
             FFI.mbLoginRes(id, accepter)
         } catch (e: Throwable) {
@@ -155,6 +179,16 @@ object MbAssistance {
 
     /** MainActivity.onCreate / onNewIntent : demande ouverte depuis l'avis. */
     fun traiterIntent(act: Activity, intent: Intent?) {
+        // Retour de « Continuer avec Google » (onglet Chrome) : mbaide://centre?jeton=…
+        val d = intent?.data
+        if (d != null && d.scheme == "mbaide" && d.host == "centre") {
+            val j = d.getQueryParameter("jeton") ?: ""
+            intent.data = null
+            val url = if (Regex("^[\\w-]{40,50}$").matches(j))
+                "${MbWebActivity.SITE}/centre/lien/$j" else "${MbWebActivity.SITE}/centre"
+            MbWebActivity.ouvrir(act, url, "Centre d'achat")
+            return
+        }
         val id = intent?.getIntExtra(MB_EXTRA_DEMANDE, -1) ?: -1
         if (id < 0) return
         // Par-dessus l'écran verrouillé, écran allumé, le temps de répondre.

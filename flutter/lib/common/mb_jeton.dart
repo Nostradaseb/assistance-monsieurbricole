@@ -47,6 +47,8 @@ Future<bool> mbLirePressePapiers() async {
 /// mbaide://lier?jeton=… ; vrai si le lien est le nôtre (même si le jeton est invalide).
 bool mbLienProfond(Uri? uri) {
   if (uri == null || uri.scheme != kMbSchema) return false;
+  // mbaide://centre?jeton=… = retour de la connexion Google au centre : traité côté Android.
+  if (uri.host == 'centre') return true;
   final j = uri.queryParameters['jeton'] ?? '';
   mbEnregistrerJeton(j);
   return true;

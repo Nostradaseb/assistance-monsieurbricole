@@ -384,6 +384,12 @@ class MainActivity : FlutterActivity() {
                         "batterie" to MbAssistance.batterieLibre(activity)
                     ))
                 }
+                "mb_web" -> {
+                    val url = call.argument<String>("url") ?: MbWebActivity.SITE
+                    val titre = call.argument<String>("titre") ?: "Monsieur Bricole"
+                    MbWebActivity.ouvrir(activity, url, titre)
+                    result.success(true)
+                }
                 "mb_demander_batterie" -> {
                     result.success(MbAssistance.demanderBatterie(activity))
                 }

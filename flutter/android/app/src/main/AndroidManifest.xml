@@ -92,6 +92,26 @@
             </intent-filter>
         </activity>
 
+        <!-- Portail Bricole (mb6) : sections du site dans une vue web intégrée ; liens magiques
+             du centre (https://www.monsieurbricole.net/centre/lien/…) ouverts dans l'app -->
+        <activity
+            android:name=".MbWebActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|density|uiMode"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="www.monsieurbricole.net" />
+                <data android:host="monsieurbricole.net" />
+                <data android:pathPrefix="/centre/lien/" />
+            </intent-filter>
+        </activity>
+
         <!-- Assistance MB : bouton « Refuser » de l'avis de demande d'aide -->
         <receiver
             android:name=".MbRefusReceiver"
