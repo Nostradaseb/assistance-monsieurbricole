@@ -183,7 +183,7 @@ object MbAssistance {
         val d = intent?.data
         if (d != null && d.scheme == "mbaide" && d.host == "centre") {
             val j = d.getQueryParameter("jeton") ?: ""
-            intent.data = null
+            intent?.data = null
             val url = if (Regex("^[\\w-]{40,50}$").matches(j))
                 "${MbWebActivity.SITE}/centre/lien/$j" else "${MbWebActivity.SITE}/centre"
             MbWebActivity.ouvrir(act, url, "Centre d'achat")

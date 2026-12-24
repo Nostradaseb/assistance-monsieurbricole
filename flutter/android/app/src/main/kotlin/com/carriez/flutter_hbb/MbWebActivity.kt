@@ -42,9 +42,9 @@ class MbWebActivity : Activity() {
         const val EXTRA_TITRE = "mb_titre"
         private const val TAG = "MbWeb"
         private const val REQ_FICHIER = 7301
-        private const val BLEU = 0xFF1A2D5E.toInt()
-        private const val BEIGE = 0xFFF5F0E4.toInt()
-        private const val OR = 0xFFD4A843.toInt()
+        private val BLEU = 0xFF1A2D5E.toInt()
+        private val BEIGE = 0xFFF5F0E4.toInt()
+        private val OR = 0xFFD4A843.toInt()
 
         fun ouvrir(ctx: Context, url: String, titre: String) {
             ctx.startActivity(Intent(ctx, MbWebActivity::class.java).apply {
@@ -168,7 +168,7 @@ class MbWebActivity : Activity() {
             }
 
             override fun onShowFileChooser(
-                view: WebView, rappel: ValueCallback<Array<Uri>>, params: FileChooserParams
+                view: WebView, rappel: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams
             ): Boolean {
                 fichierRappel?.onReceiveValue(null)
                 fichierRappel = rappel
