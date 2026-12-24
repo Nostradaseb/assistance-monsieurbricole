@@ -379,6 +379,9 @@ class MainActivity : FlutterActivity() {
                         "batterie" to MbAssistance.batterieLibre(activity)
                     ))
                 }
+                "mb_veille" -> {
+                    result.success(MbAssistance.veille(activity))
+                }
                 "mb_demander_batterie" -> {
                     result.success(MbAssistance.demanderBatterie(activity))
                 }

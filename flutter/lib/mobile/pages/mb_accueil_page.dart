@@ -50,6 +50,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
   final Set<_Etape> _dejaOuvert = {};
   Timer? _auto;
   bool _auPremierPlan = true;
+  bool _veille = false;
 
   @override
   void initState() {
@@ -118,7 +119,15 @@ class _MbAccueilPageState extends State<MbAccueilPage>
       });
       // Une fois prêt, toute autorisation perdue plus tard (redémarrage, Android 14 qui
       // redemande le partage d'écran) rouvre son écran système toute seule.
-      if (_etape == _Etape.pret) _dejaOuvert.clear();
+      if (_etape == _Etape.pret) {
+        _dejaOuvert.clear();
+        // Service au premier plan, sans partage d'écran : le poste reste joignable.
+        if (!_veille) {
+          _veille = true;
+          await gFFI.invokeMethod('mb_veille');
+          await bind.mainStartService();
+        }
+      }
       _ouvrirAuto();
     } catch (e) {
       debugPrint('MbAccueil._rafraichir: $e');
@@ -129,7 +138,8 @@ class _MbAccueilPageState extends State<MbAccueilPage>
     if (!_avisOk) return _Etape.avis;
     if (!_batterieOk) return _Etape.batterie;
     if (!_controleOk) return _Etape.controle;
-    if (!_ecranOk) return _Etape.ecran;
+    // Le partage d'écran n'est PLUS tenu en permanence (mb5) : Android masque les notifications
+    // tant qu'un partage est actif. Il est demandé à chaque séance, au moment d'Accepter.
     return _Etape.pret;
   }
 
@@ -225,7 +235,6 @@ class _MbAccueilPageState extends State<MbAccueilPage>
       if (_sdk >= 33) _Etape.avis,
       if (!_batterieLibre || etape == _Etape.batterie) _Etape.batterie,
       _Etape.controle,
-      _Etape.ecran,
     ];
     final n = liste.indexOf(etape) + 1;
     String titre, texte, bouton;
@@ -381,7 +390,8 @@ class _MbAccueilPageState extends State<MbAccueilPage>
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 22, color: Colors.black87)),
               const SizedBox(height: 12),
-              const Text('Touchez Accepter quand on se connecte.',
+              const Text(
+                  'Quand on se connecte : touchez « Accepter », puis « Démarrer maintenant ».',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                       fontSize: 22,
@@ -445,6 +455,11 @@ class _MbAccueilPageState extends State<MbAccueilPage>
           Text('$qui veut voir votre écran pour vous aider.',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 22, color: Colors.black87)),
+          const SizedBox(height: 10),
+          const Text(
+              'Après « Accepter », Android demande « Démarrer maintenant » : touchez-le aussi. Le partage s’arrête tout seul à la fin de l’aide.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 17, color: Colors.black54)),
           const SizedBox(height: 36),
           SizedBox(
             height: 80,

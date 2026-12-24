@@ -190,6 +190,19 @@ object MbAssistance {
         }
     }
 
+    /** Démarre le service (premier plan) sans partage d'écran : le poste est joignable. */
+    fun veille(ctx: Context): Boolean {
+        return try {
+            val i = Intent(ctx, MainService::class.java).apply { action = ACT_MB_VEILLE }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i)
+            else ctx.startService(i)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "veille: $e")
+            false
+        }
+    }
+
     // ------------------------------------------------------------ batterie
     fun batterieLibre(ctx: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true

@@ -12,8 +12,16 @@ Windows reste en 1.5.5-mb3. Mac : pas de nouvelle version.
   par-dessus tout le reste (étapes comprises), même si l'interface a été recréée après la demande
   (la liste des demandes est relue dans le moteur à chaque ouverture et aux 2 secondes).
 - Pendant une séance : bandeau « Aide en cours » avec un bouton Terminer.
-- Android 14 : si le partage d'écran (à usage unique) a expiré depuis la séance précédente, il est
-  redemandé dès que le client accepte, et l'image démarre aussitôt après « Démarrer maintenant ».
+- Le partage d'écran est demandé dès que le client accepte ; l'image démarre aussitôt après
+  « Démarrer maintenant ».
+
+## Notifications du téléphone de nouveau utilisables
+- Cause : l'application gardait le partage d'écran actif en permanence dès l'installation ; tant
+  qu'un partage est actif, Android masque le contenu des notifications (toutes les applications).
+- Désormais le partage d'écran n'est demandé qu'au moment d'une séance (« Accepter », puis
+  « Démarrer maintenant ») et il est rendu dès la fin de la séance. Entre les séances, l'app reste
+  joignable (service au premier plan) sans rien partager. L'étape « Partager l'écran » du premier
+  lancement disparaît.
 
 ## Rester joignable la nuit
 - Nouvelle étape au premier lancement (un toucher) : exemption d'optimisation de la batterie
