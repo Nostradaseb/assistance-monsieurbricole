@@ -309,8 +309,8 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "start_capture" -> {
-                    mainService?.let {
-                        result.success(it.startCapture())
+                    (mainService ?: MainService.instance)?.let {
+                        result.success(it.mbDemarrerCapture())
                     } ?: let {
                         result.success(false)
                     }

@@ -203,6 +203,9 @@ class MainService : Service() {
             get() = _isStart
         val isAudioStart: Boolean
             get() = _isAudioStart
+        // Assistance MB : le service tourne en veille sans être lié à l'activité
+        @Volatile
+        var instance: MainService? = null
     }
 
     private val logTag = "LOG_SERVICE"
@@ -244,6 +247,7 @@ class MainService : Service() {
         super.onCreate()
         Log.d(logTag,"MainService onCreate, sdk int:${Build.VERSION.SDK_INT} reuseVirtualDisplay:$reuseVirtualDisplay")
         FFI.init(this)
+        instance = this
         HandlerThread("Service", Process.THREAD_PRIORITY_BACKGROUND).apply {
             start()
             serviceLooper = looper
@@ -264,6 +268,7 @@ class MainService : Service() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         checkMediaPermission()
         stopService(Intent(this, FloatingWindowService::class.java))
         super.onDestroy()
