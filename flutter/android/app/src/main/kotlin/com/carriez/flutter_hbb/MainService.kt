@@ -66,6 +66,9 @@ class MainService : Service() {
     @Keep
     @RequiresApi(Build.VERSION_CODES.N)
     fun rustPointerInput(kind: Int, mask: Int, x: Int, y: Int) {
+        // MB : sans partage d'écran, le technicien ne voit rien. Un clic de sa part fermerait
+        // la fenêtre « Démarrer maintenant » (clic hors fenêtre = Annuler) : on l'ignore.
+        if (!isStart) return
         // turn on screen with LEFT_DOWN when screen off
         if (!powerManager.isInteractive && (kind == 0 || mask == LEFT_DOWN)) {
             if (wakeLock.isHeld) {
@@ -91,6 +94,7 @@ class MainService : Service() {
     @Keep
     @RequiresApi(Build.VERSION_CODES.N)
     fun rustKeyEventInput(input: ByteArray) {
+        if (!isStart) return
         InputService.ctx?.onKeyEvent(input)
     }
 
