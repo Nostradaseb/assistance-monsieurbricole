@@ -55,7 +55,7 @@ object MbAssistance {
 
     /** Demande encore sans réponse (moins de 10 minutes), pour la page qui revient au premier plan. */
     fun demandeEnAttente(): Pair<Int, String>? {
-        val limite = System.currentTimeMillis() - 10 * 60 * 1000L
+        val limite = System.currentTimeMillis() - 3 * 60 * 1000L
         enAttente.entries.removeIf { it.value.second < limite }
         return enAttente.entries.maxByOrNull { it.value.second }?.let { Pair(it.key, it.value.first) }
     }
@@ -135,7 +135,7 @@ object MbAssistance {
                 .setFullScreenIntent(voir, true)
                 .addAction(R.drawable.check_blue, "Accepter", accepter)
                 .addAction(R.drawable.close_red, "Refuser", refuser)
-                .setTimeoutAfter(10 * 60 * 1000L)
+                .setTimeoutAfter(3 * 60 * 1000L)
                 .build()
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.notify(idAvis(id), avis)

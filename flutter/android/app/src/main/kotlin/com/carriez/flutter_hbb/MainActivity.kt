@@ -413,6 +413,9 @@ class MainActivity : FlutterActivity() {
                     if (call.arguments is Int) {
                         val id = call.arguments as Int
                         mainService?.cancelNotification(id)
+                        // Assistance MB : demande terminée (technicien parti) → plus d'avis ni de fenêtre
+                        MbAssistance.annulerAvis(activity, id)
+                        MbAssistance.demandeReglee(id)
                     } else {
                         result.success(true)
                     }
