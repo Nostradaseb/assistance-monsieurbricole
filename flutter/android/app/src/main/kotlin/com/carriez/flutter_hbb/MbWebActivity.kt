@@ -141,7 +141,8 @@ class MbWebActivity : Activity() {
             setSupportMultipleWindows(false) // window.open / target=_blank : même vue
             javaScriptCanOpenWindowsAutomatically = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            userAgentString = "$userAgentString MonsieurBricoleApp/1"
+            // Agent utilisateur d'origine : avec un suffixe ajouté, la caisse Wix reste bloquée sur son
+            // squelette de chargement dans une vue web (vérifié le 2026-12-25).
         }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean =
