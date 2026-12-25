@@ -170,6 +170,8 @@ object MbAssistance {
             Log.e(TAG, "mbLoginRes: $e")
         }
         annulerAvis(ctx, id)
+        // Le partage d'écran est demandé maintenant (« Démarrer maintenant »), puis l'image démarre.
+        if (accepter) MainService.instance?.mbDemarrerCapture()
         MainActivity.flutterMethodChannel?.let { canal ->
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 canal.invokeMethod("mb_demandes_maj", null)
