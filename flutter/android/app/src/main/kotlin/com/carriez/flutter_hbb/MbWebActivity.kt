@@ -10,6 +10,7 @@ package com.carriez.flutter_hbb
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -18,12 +19,19 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.provider.MediaStore
+import android.util.Base64
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -35,6 +43,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 
 class MbWebActivity : Activity() {
     companion object {
@@ -42,7 +51,24 @@ class MbWebActivity : Activity() {
         const val EXTRA_URL = "mb_url"
         const val EXTRA_TITRE = "mb_titre"
         private const val TAG = "MbWeb"
+        private const val ECHEC = "Le fichier n’a pas pu être enregistré. Réessayez."
         private const val REQ_FICHIER = 7301
+        private const val REQ_ENREGISTRER = 7302
+        private const val TAILLE_MAX = 40_000_000 // base64, environ 30 Mo
+
+        // Une vue web Android ignore window.print(), navigator.share et les fichiers créés par la page
+        // (blob:) : le client touchait « Imprimer » et rien ne se passait. On les relie au téléphone.
+        private const val RELAIS = """(function(){
+var A=window.ExcaliburApp;if(!A||window.__excalibur)return;window.__excalibur=1;
+window.print=function(){A.imprimer()};
+navigator.share=function(d){d=d||{};if(d.files&&d.files.length)return Promise.reject(new TypeError('fichiers'));
+A.partager(String(d.title||''),String(d.text||''),String(d.url||''));return Promise.resolve()};
+document.addEventListener('click',function(e){
+var a=e.target&&e.target.closest?e.target.closest('a[download]'):null;
+if(!a||!/^(blob|data):/.test(a.href))return;e.preventDefault();
+fetch(a.href).then(function(r){return r.blob()}).then(function(b){var f=new FileReader();
+f.onload=function(){A.enregistrer(a.download||'fichier',b.type||'',String(f.result).split(',')[1]||'')};
+f.onerror=function(){A.echec()};f.readAsDataURL(b)}).catch(function(){A.echec()})},true)})();"""
         private val BLEU = 0xFF1A2D5E.toInt()
         private val BEIGE = 0xFFF5F0E4.toInt()
         private val OR = 0xFFD4A843.toInt()
@@ -87,6 +113,8 @@ class MbWebActivity : Activity() {
     private lateinit var progres: ProgressBar
     private var fichierRappel: ValueCallback<Array<Uri>>? = null
     private var dialogue: AlertDialog? = null
+    @Volatile private var surNotreSite = false // le relais ne répond qu'à nos pages
+    private var aEnregistrer: ByteArray? = null // Android 9 et moins : en attente du choix du dossier
 
     private fun dp(v: Int) = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics
@@ -157,6 +185,7 @@ class MbWebActivity : Activity() {
             // Agent utilisateur d'origine : avec un suffixe ajouté, la caisse Wix reste bloquée sur son
             // squelette de chargement dans une vue web (vérifié le 2026-12-25).
         }
+        web.addJavascriptInterface(Relais(), "ExcaliburApp")
         // Fichier à télécharger (mise à jour de l'app, PDF) : la vue web ne sait pas faire, le navigateur oui
         web.setDownloadListener { url, _, _, _, _ ->
             if (url.startsWith("https://")) ongletChrome(this, url)
@@ -167,17 +196,29 @@ class MbWebActivity : Activity() {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 progres.visibility = View.VISIBLE
+                surNotreSite = estDuSite(url?.let { Uri.parse(it) })
+            }
+
+            override fun onPageCommitVisible(view: WebView, url: String?) = relier(view)
+
+            // Page trop lourde (Centre 3D sur un petit téléphone) : sans ceci, Android ferme toute l'app
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                dire("Cette page demandait trop de mémoire. Fermez d’autres applications, puis réessayez.")
+                finish()
+                return true
             }
 
             // Pas d'Internet : une phrase claire et un gros bouton, pas la page d'erreur d'Android
             override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
                 if (!req.isForMainFrame) return
                 urlRatee = req.url.toString()
+                titre.text = "Pas de connexion"
                 panne.visibility = View.VISIBLE
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 progres.visibility = View.GONE
+                relier(view)
                 CookieManager.getInstance().flush() // témoins gardés même si Android tue l'app
             }
         }
@@ -187,8 +228,9 @@ class MbWebActivity : Activity() {
             }
 
             override fun onReceivedTitle(view: WebView, t: String?) {
-                if (!t.isNullOrBlank() && !t.startsWith("http")) {
-                    titre.text = t.substringBefore(" | ").substringBefore(" – ")
+                // Titre court : « Le Circuit du Cercle », pas toute la phrase écrite pour Google
+                if (!t.isNullOrBlank() && !t.startsWith("http") && panne.visibility != View.VISIBLE) {
+                    titre.text = t.split(" | ", " – ", " — ", " : ", "\u00a0: ").first()
                 }
             }
 
@@ -235,6 +277,7 @@ class MbWebActivity : Activity() {
             setBackgroundColor(OR)
             typeface = Typeface.DEFAULT_BOLD
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            gravity = Gravity.CENTER
             setPadding(dp(34), dp(16), dp(34), dp(16))
             setOnClickListener {
                 panne.visibility = View.GONE
@@ -245,7 +288,10 @@ class MbWebActivity : Activity() {
 
     private fun charger(i: Intent?) {
         panne.visibility = View.GONE
-        val url = i?.getStringExtra(EXTRA_URL) ?: i?.data?.toString() ?: SITE
+        // Cet écran peut être appelé par une autre application : il n'ouvre que notre site
+        val demande = i?.getStringExtra(EXTRA_URL) ?: i?.data?.toString() ?: SITE
+        val u = Uri.parse(demande)
+        val url = if (u.scheme == "https" && estDuSite(u)) demande else SITE
         i?.getStringExtra(EXTRA_TITRE)?.let { titre.text = it }
         web.loadUrl(url)
     }
@@ -266,7 +312,10 @@ class MbWebActivity : Activity() {
         if (s != "http" && s != "https") {
             // tel:, mailto:, intent:, geo:… : l'app du téléphone
             try {
-                val i = if (s == "intent") Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+                val i = if (s == "intent") Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).apply {
+                    // Une page web n'a pas le droit de viser un écran précis d'une application
+                    addCategory(Intent.CATEGORY_BROWSABLE); component = null; selector = null
+                }
                 else Intent(Intent.ACTION_VIEW, uri)
                 startActivity(i)
             } catch (e: Exception) {
@@ -295,9 +344,105 @@ class MbWebActivity : Activity() {
             fichierRappel?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
             fichierRappel = null
         }
+        if (requestCode == REQ_ENREGISTRER) {
+            val o = aEnregistrer
+            aEnregistrer = null
+            val ou = data?.data
+            if (resultCode != RESULT_OK || o == null || ou == null) return
+            try {
+                contentResolver.openOutputStream(ou)!!.use { it.write(o) }
+                dire("Fichier enregistré.")
+            } catch (e: Exception) {
+                Log.w(TAG, "enregistrer: $e"); dire(ECHEC)
+            }
+        }
+    }
+
+    // ------------------------------------------------ imprimer, partager, enregistrer
+    private fun relier(view: WebView) {
+        if (estDuSite(view.url?.let { Uri.parse(it) })) view.evaluateJavascript(RELAIS, null)
+    }
+
+    private fun dire(texte: String) = runOnUiThread {
+        Toast.makeText(applicationContext, texte, Toast.LENGTH_LONG).show()
+    }
+
+    /** Appelé par nos pages (voir RELAIS), sur un fil à part. */
+    private inner class Relais {
+        @JavascriptInterface
+        fun imprimer() {
+            if (!surNotreSite) return
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                try {
+                    val nom = titre.text.toString().ifBlank { "Monsieur Bricole" }
+                    (getSystemService(Context.PRINT_SERVICE) as PrintManager).print(
+                        nom, web.createPrintDocumentAdapter(nom),
+                        PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.NA_LETTER).build()
+                    )
+                } catch (e: Exception) {
+                    Log.w(TAG, "imprimer: $e"); dire("L’impression n’est pas offerte sur ce téléphone.")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun partager(sujet: String, texte: String, url: String) {
+            if (!surNotreSite) return
+            val corps = listOf(texte, url).filter { it.isNotBlank() }.joinToString("\n").ifBlank { sujet }
+            if (corps.isBlank()) return
+            runOnUiThread {
+                try {
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, sujet)
+                        putExtra(Intent.EXTRA_TEXT, corps)
+                    }, "Partager"))
+                } catch (e: Exception) {
+                    Log.w(TAG, "partager: $e")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun enregistrer(nom: String, genre: String, base64: String) {
+            if (!surNotreSite) return
+            if (base64.isEmpty() || base64.length > TAILLE_MAX) return dire(ECHEC)
+            val propre = nom.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").trimStart('.', ' ').take(80).ifBlank { "fichier" }
+            val type = genre.substringBefore(';').ifBlank { "application/octet-stream" }
+            try {
+                val o = Base64.decode(base64, Base64.DEFAULT)
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val ou = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, propre)
+                        put(MediaStore.MediaColumns.MIME_TYPE, type)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    })!!
+                    contentResolver.openOutputStream(ou)!!.use { it.write(o) }
+                    dire("Enregistré dans « Téléchargements ».")
+                } else runOnUiThread {
+                    aEnregistrer = o
+                    try {
+                        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            this.type = type
+                            putExtra(Intent.EXTRA_TITLE, propre)
+                        }, REQ_ENREGISTRER)
+                    } catch (e: Exception) {
+                        aEnregistrer = null; dire(ECHEC)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "enregistrer: $e"); dire(ECHEC)
+            }
+        }
+
+        @JavascriptInterface
+        fun echec() { if (surNotreSite) dire(ECHEC) }
     }
 
     override fun onBackPressed() {
+        panne.visibility = View.GONE // sinon le message « Pas de connexion » resterait sur la page d'avant
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }
 

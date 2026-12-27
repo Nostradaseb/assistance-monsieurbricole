@@ -81,7 +81,7 @@ const _parDefaut = <MbTuile>[
       large: true),
   MbTuile('boutique', 'Boutique', 'Outils, pièces, trouvailles', '/boutique'),
   MbTuile('services', 'Services', 'Réparation, informatique', '/circuit'),
-  MbTuile('centre', 'Centre 3D', 'Le centre d’achat du Cercle', '/centre'),
+  MbTuile('centre', 'Centre 3D', 'Visitez nos boutiques', '/centre'),
   MbTuile('octet', 'Octet', 'Posez votre question', '/support?octet=1'),
   MbTuile('coffre', 'Coffre à outils', 'Calculateurs gratuits', '/coffre'),
   MbTuile('grimoire', 'Le Grimoire', 'Aperçu du livre du savoir', '/grimoire'),

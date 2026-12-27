@@ -4,7 +4,9 @@
 1. Mise à jour par-dessus la version publique (même clé, numéro plus haut).
 2. Chaque tuile de l'accueil s'affiche ; chaque section du site s'ouvre dans l'app avec le bon contenu.
 3. Sans Internet : message clair, puis « Réessayer » fonctionne.
-4. Aucun plantage.
+4. Imprimer, partager, enregistrer un fichier (page /app/essai du site : mêmes appels que les cartes et affiches vendues).
+5. Une adresse étrangère est refusée ; une page trop lourde ne ferme pas l'app.
+6. Aucun plantage.
 Usage : essai_emulateur.py <nouvelle.apk> <ancienne.apk ou -> <dossier de sortie>"""
 import json, re, subprocess, sys, time, xml.etree.ElementTree as ET
 from pathlib import Path
@@ -152,7 +154,39 @@ else:
     except Exception as e:
         note('Essai sans Internet', False, repr(e)[:150])
 
-# --- 4. plantages
+    # --- 4. imprimer, partager, enregistrer
+    def page(url):
+        adb('shell', 'am', 'start', '-n', f'{PAQUET}/com.carriez.flutter_hbb.MbWebActivity', '--es', 'mb_url', url)
+
+    def fonction(nom, bouton, fichier, controle):
+        try:
+            accueil(); page('https://www.monsieurbricole.net/app/essai')
+            b = attendre([bouton], 40)
+            if not b:
+                note(nom, False, 'bouton introuvable'); photo(fichier); return
+            toucher(b); time.sleep(5)
+            ok = controle(); photo(fichier); note(nom, bool(ok))
+        except Exception as e:
+            note(nom, False, repr(e)[:150])
+
+    fonction('Imprimer ou PDF', 'Essayer l’impression', '30-imprimer', lambda: attendre(['Save as PDF', 'Select a printer', 'All printers'], 40))
+    fonction('Partager', 'Essayer le partage', '31-partager', lambda: attendre(['Message partagé par Excalibur'], 30))
+    adb('shell', 'rm', '-f', '/sdcard/Download/essai-excalibur.svg')
+    fonction('Enregistrer un fichier', 'Essayer le téléchargement', '32-enregistrer', lambda: '<svg' in adb('shell', 'cat', '/sdcard/Download/essai-excalibur.svg'))
+
+    # --- 5. solidité
+    try:
+        accueil(); page('https://example.com/')
+        note('Adresse étrangère refusée', bool(attendre(['Monsieur Bricole'], 40)) and not any('Example Domain' in t for t, _ in noeuds())); photo('33-adresse-etrangere')
+        accueil(); page('https://www.monsieurbricole.net/app/essai'); attendre(['Essayer le partage'], 40)
+        avant = adb('shell', 'pidof', PAQUET).strip()
+        adb('shell', 'su', '0', 'pkill', '-9', '-f', 'sandboxed_proces[s]'); time.sleep(5)
+        vu = attendre(['Mon compte'], 30); apres = adb('shell', 'pidof', PAQUET).strip(); photo('34-page-trop-lourde')
+        note('Page trop lourde : l’app reste ouverte', bool(vu) and avant == apres != '', f'{avant} -> {apres}')
+    except Exception as e:
+        note('Solidité', False, repr(e)[:150])
+
+# --- 6. plantages
 j = adb('logcat', '-b', 'crash', '-d')
 (SORTIE / 'plantages.txt').write_text(j)
 note('Aucun plantage', PAQUET not in j)

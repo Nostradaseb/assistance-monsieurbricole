@@ -5,3 +5,8 @@
 
 # Keep rustls-platform-verifier classes for JNI
 -keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
+
+# Excalibur : méthodes appelées par les pages du site (imprimer, partager, enregistrer)
+-keepclassmembers class * {
+  @android.webkit.JavascriptInterface <methods>;
+}
