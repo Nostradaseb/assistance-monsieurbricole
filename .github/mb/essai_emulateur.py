@@ -7,6 +7,7 @@
 4. Imprimer, partager, enregistrer un fichier (page /app/essai du site : mêmes appels que les cartes et affiches vendues).
 5. Une adresse étrangère est refusée ; une page trop lourde ne ferme pas l'app.
 6. Aucun plantage.
+7. La page d'accueil du site s'ouvre.
 Usage : essai_emulateur.py <nouvelle.apk> <ancienne.apk ou -> <dossier de sortie>"""
 import json, re, subprocess, sys, time, xml.etree.ElementTree as ET
 from pathlib import Path
@@ -176,21 +177,44 @@ else:
 
     # --- 5. solidité
     try:
-        accueil(); page('https://example.com/')
-        note('Adresse étrangère refusée', bool(attendre(['Monsieur Bricole'], 40)) and not any('Example Domain' in t for t, _ in noeuds())); photo('33-adresse-etrangere')
         accueil(); page('https://www.monsieurbricole.net/app/essai'); attendre(['Essayer le partage'], 40)
         avant = adb('shell', 'pidof', PAQUET).strip()
         adb('shell', 'su', '0', 'pkill', '-9', '-f', 'sandboxed_proces[s]'); time.sleep(5)
-        vu = attendre(['Mon compte'], 30); apres = adb('shell', 'pidof', PAQUET).strip(); photo('34-page-trop-lourde')
-        note('Page trop lourde : l’app reste ouverte', bool(vu) and avant == apres != '', f'{avant} -> {apres}')
+        vu = attendre(['Mon compte'], 30); apres = adb('shell', 'pidof', PAQUET).strip(); photo('33-page-trop-lourde')
+        note('Page trop lourde : l’app reste ouverte', bool(vu) and avant.isdigit() and avant == apres, f'{avant} -> {apres}')
     except Exception as e:
-        note('Solidité', False, repr(e)[:150])
+        note('Page trop lourde : l’app reste ouverte', False, repr(e)[:150])
+    try:
+        accueil(); page('https://example.com/'); time.sleep(6)
+        note('Adresse étrangère refusée', bool(attendre(['Mon compte'], 10)) and not any('Example Domain' in t for t, _ in noeuds())); photo('34-adresse-etrangere')
+    except Exception as e:
+        note('Adresse étrangère refusée', False, repr(e)[:150])
 
-# --- 6. plantages
-j = adb('logcat', '-b', 'crash', '-d')
-(SORTIE / 'plantages.txt').write_text(j)
-note('Aucun plantage', PAQUET not in j)
-(SORTIE / 'journal.txt').write_text(adb('logcat', '-d', '-t', '4000'))
+
+# --- 6. plantages (un téléphone virtuel qui ne répond plus n'est pas une réussite)
+def plantages(nom):
+    try:
+        if adb('get-state').strip() != 'device':
+            return note(nom, False, 'le téléphone virtuel ne répond plus')
+        j = adb('logcat', '-b', 'crash', '-d')
+        (SORTIE / 'plantages.txt').write_text(j)
+        (SORTIE / 'journal.txt').write_text(adb('logcat', '-d', '-t', '4000'))
+        note(nom, PAQUET not in j)
+    except Exception as e:
+        note(nom, False, repr(e)[:150])
+
+
+plantages('Aucun plantage')
+
+# --- 7. page d'accueil du site (logo du haut des pages). En dernier : le 2026-12-27, le téléphone virtuel s'est éteint en l'ouvrant.
+try:
+    accueil()
+    adb('shell', 'am', 'start', '-n', f'{PAQUET}/com.carriez.flutter_hbb.MbWebActivity', '--es', 'mb_url', 'https://www.monsieurbricole.net/')
+    vu = attendre(['magasin général'], 60); photo('40-accueil-du-site')
+    note('Accueil du site', bool(vu))
+except Exception as e:
+    note('Accueil du site', False, repr(e)[:150])
+plantages('Aucun plantage après l’accueil du site')
 (SORTIE / 'bilan.json').write_text(json.dumps(bilan, ensure_ascii=False, indent=1))
 print(json.dumps(bilan, ensure_ascii=False, indent=1))
 sys.exit(1 if bilan['echec'] else 0)

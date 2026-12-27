@@ -291,9 +291,13 @@ f.onerror=function(){A.echec()};f.readAsDataURL(b)}).catch(function(){A.echec()}
         // Cet écran peut être appelé par une autre application : il n'ouvre que notre site
         val demande = i?.getStringExtra(EXTRA_URL) ?: i?.data?.toString() ?: SITE
         val u = Uri.parse(demande)
-        val url = if (u.scheme == "https" && estDuSite(u)) demande else SITE
+        if (u.scheme != "https" || !estDuSite(u)) {
+            Log.w(TAG, "adresse refusée : ${u.host}")
+            finish()
+            return
+        }
         i?.getStringExtra(EXTRA_TITRE)?.let { titre.text = it }
-        web.loadUrl(url)
+        web.loadUrl(demande)
     }
 
     override fun onNewIntent(intent: Intent) {
