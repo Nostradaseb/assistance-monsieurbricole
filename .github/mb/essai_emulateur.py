@@ -14,7 +14,7 @@ SORTIE.mkdir(parents=True, exist_ok=True)
 PAQUET = 'net.monsieurbricole.assistance'
 # titre de la tuile -> mots attendus dans la page ouverte (un seul suffit)
 TUILES = {'Mon compte': ['Continuer avec Google'], 'Boutique': ['Rebricolé'], 'Services': ['Circuit'], 'Centre 3D': ['Centre', 'Invité', 'invité'],
-          'Octet': ['Octet'], 'Coffre à outils': ['Coffre'], 'Le Grimoire': ['Grimoire'], 'Discovery': ['Discovery'], 'Aide à distance': ['Recevoir les avis', 'Rester joignable', 'aide']}
+          'Octet': ['Parler à Octet'], 'Coffre à outils': ['Coffre'], 'Le Grimoire': ['Grimoire'], 'Discovery': ['Discovery'], 'Aide à distance': ['Rester joignable', 'run in background']}   # 2e étape : la 1re (avis) a donc été acceptée pour vrai
 bilan = {'ok': [], 'echec': []}
 
 
@@ -61,8 +61,20 @@ def attendre(mots, secondes=40):
         for t, b in L:
             if any(m in t for m in mots):
                 return b
+        # question d'Android (avis) : le client touche « Autoriser »
+        permis = next((b for t, b in L if t == 'Allow'), None)
+        if permis:
+            toucher(permis)
         time.sleep(2)
     return None
+
+
+def fond_peint():
+    """L'image de fond est-elle là? Un fond uni (image absente de l'APK, vu le 2026-12-27) donne une seule couleur."""
+    b = adb('exec-out', 'screencap', binaire=True)
+    l, h = int.from_bytes(b[:4], 'little'), int.from_bytes(b[4:8], 'little')
+    debut, bande = len(b) - l * h * 4, range(int(h * .84), int(h * .95), 4)
+    return len({b[debut + 4 * (y * l + x):debut + 4 * (y * l + x) + 3] for y in bande for x in range(0, l, 4)})
 
 
 def toucher(b):
@@ -70,7 +82,10 @@ def toucher(b):
 
 
 def accueil():
-    adb('shell', 'am', 'force-stop', PAQUET)
+    adb('shell', 'input', 'keyevent', 'HOME')
+    # une question d'Android restée ouverte cacherait l'accueil
+    for p in (PAQUET, 'com.google.android.permissioncontroller', 'com.android.permissioncontroller', 'com.android.settings'):
+        adb('shell', 'am', 'force-stop', p)
     adb('shell', 'monkey', '-p', PAQUET, '-c', 'android.intent.category.LAUNCHER', '1')
     return attendre(['Mon compte'], 60)
 
@@ -108,6 +123,7 @@ if not accueil():
 else:
     photo('00-accueil')
     note('Accueil', True)
+    n = fond_peint(); note('Fond peint de l’accueil', n > 100, f'{n} couleurs')
     for i, (titre, mots) in enumerate(TUILES.items(), 1):
         try:
             b = tuile(titre)
