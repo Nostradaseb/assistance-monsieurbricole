@@ -26,6 +26,7 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -69,6 +70,9 @@ class MbWebActivity : Activity() {
             }
         }
 
+        /** Téléphone virtuel des essais : ses ouvertures ne comptent pas dans les chiffres. */
+        fun estEmulateur(): Boolean = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
+
         /** URL du portail qui doit s'ouvrir dans l'app (lien magique, centre…). */
         fun estDuSite(uri: Uri?): Boolean {
             val h = uri?.host?.lowercase() ?: return false
@@ -78,6 +82,8 @@ class MbWebActivity : Activity() {
 
     private lateinit var web: WebView
     private lateinit var titre: TextView
+    private lateinit var panne: View
+    private var urlRatee: String? = null
     private lateinit var progres: ProgressBar
     private var fichierRappel: ValueCallback<Array<Uri>>? = null
     private var dialogue: AlertDialog? = null
@@ -112,7 +118,7 @@ class MbWebActivity : Activity() {
             setTextColor(BEIGE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             maxLines = 1
-            text = intent.getStringExtra(EXTRA_TITRE) ?: "Monsieur Bricole"
+            text = intent.getStringExtra(EXTRA_TITRE) ?: "Excalibur"
         }
         barre.addView(accueil)
         barre.addView(titre, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -125,11 +131,18 @@ class MbWebActivity : Activity() {
         racine.addView(progres, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
 
         web = WebView(this)
-        racine.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val zone = FrameLayout(this)
+        zone.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        panne = ecranPanne()
+        zone.addView(panne, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        racine.addView(zone, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(racine)
 
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
+        // Dit aux pages du site qu'elles sont ouvertes dans l'app (achats et demandes comptés, sans identifiant)
+        cm.setCookie(SITE, "mb_app=${numeroVersion()}; Path=/; Secure; SameSite=Lax")
+        if (estEmulateur()) cm.setCookie(SITE, "mb_app_e=1; Path=/; Secure; SameSite=Lax")
         cm.setAcceptThirdPartyCookies(web, true) // caisse Wix, fournisseurs de paiement
         web.settings.apply {
             javaScriptEnabled = true
@@ -144,12 +157,23 @@ class MbWebActivity : Activity() {
             // Agent utilisateur d'origine : avec un suffixe ajouté, la caisse Wix reste bloquée sur son
             // squelette de chargement dans une vue web (vérifié le 2026-12-25).
         }
+        // Fichier à télécharger (mise à jour de l'app, PDF) : la vue web ne sait pas faire, le navigateur oui
+        web.setDownloadListener { url, _, _, _, _ ->
+            if (url.startsWith("https://")) ongletChrome(this, url)
+        }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean =
                 intercepter(req.url)
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 progres.visibility = View.VISIBLE
+            }
+
+            // Pas d'Internet : une phrase claire et un gros bouton, pas la page d'erreur d'Android
+            override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
+                if (!req.isForMainFrame) return
+                urlRatee = req.url.toString()
+                panne.visibility = View.VISIBLE
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -185,7 +209,42 @@ class MbWebActivity : Activity() {
         charger(intent)
     }
 
+    private fun numeroVersion(): Int = try {
+        // versionCode = 155500 + numéro de version (mbN)
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).versionCode - 155500
+    } catch (e: Exception) { 0 }
+
+    private fun ecranPanne(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setBackgroundColor(BEIGE)
+        setPadding(dp(28), dp(28), dp(28), dp(28))
+        visibility = View.GONE
+        isClickable = true
+        addView(TextView(this@MbWebActivity).apply {
+            text = "La page ne s’ouvre pas.\nVérifiez votre connexion Internet."
+            setTextColor(BLEU)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(22))
+        })
+        addView(TextView(this@MbWebActivity).apply {
+            text = "Réessayer"
+            setTextColor(BLEU)
+            setBackgroundColor(OR)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            setPadding(dp(34), dp(16), dp(34), dp(16))
+            setOnClickListener {
+                panne.visibility = View.GONE
+                web.loadUrl(urlRatee ?: SITE)
+            }
+        })
+    }
+
     private fun charger(i: Intent?) {
+        panne.visibility = View.GONE
         val url = i?.getStringExtra(EXTRA_URL) ?: i?.data?.toString() ?: SITE
         i?.getStringExtra(EXTRA_TITRE)?.let { titre.text = it }
         web.loadUrl(url)

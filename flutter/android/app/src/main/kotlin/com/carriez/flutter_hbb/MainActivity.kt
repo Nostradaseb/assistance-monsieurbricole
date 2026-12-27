@@ -376,12 +376,13 @@ class MainActivity : FlutterActivity() {
                         "input" to InputService.isOpen,
                         "media" to MainService.isReady,
                         "sdk" to Build.VERSION.SDK_INT,
+                        "emulateur" to MbWebActivity.estEmulateur(),
                         "batterie" to MbAssistance.batterieLibre(activity)
                     ))
                 }
                 "mb_web" -> {
                     val url = call.argument<String>("url") ?: MbWebActivity.SITE
-                    val titre = call.argument<String>("titre") ?: "Monsieur Bricole"
+                    val titre = call.argument<String>("titre") ?: "Excalibur"
                     MbWebActivity.ouvrir(activity, url, titre)
                     result.success(true)
                 }

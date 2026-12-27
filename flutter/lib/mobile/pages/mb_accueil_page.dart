@@ -1,4 +1,4 @@
-// Assistance Monsieur Bricole (Android) : premier lancement en 3 étapes, puis un seul écran
+// Excalibur (l'application Android de Monsieur Bricole), volet aide à distance : premier lancement en 3 étapes, puis un seul écran
 // « Prêt. Sébastien ou Octet peut vous aider. Touchez Accepter quand on se connecte. »
 // OP 2026-12-23 : « Le client installe, le client approuve, l'accès complet est en place. »
 
@@ -14,6 +14,7 @@ import '../../consts.dart';
 import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
 import 'home_page.dart';
+import 'mb_tuiles.dart';
 
 // Charte Monsieur Bricole : bleu #1a2d5e, beige #f5f0e4, vert #2a5a3a, or #d4a843
 const _bleu = Color(0xFF1A2D5E);
@@ -206,9 +207,10 @@ class _MbAccueilPageState extends State<MbAccueilPage>
         if (!aFerme && _aideOuverte) setState(() => _aideOuverte = false);
       },
       child: Scaffold(
-      backgroundColor: _beige,
+      backgroundColor: _aideOuverte ? _beige : mbNuit,
       appBar: AppBar(
-        backgroundColor: _bleu,
+        backgroundColor: _aideOuverte ? _bleu : mbNuit,
+        elevation: 0,
         foregroundColor: _or,
         centerTitle: true,
         leading: _aideOuverte
@@ -221,8 +223,8 @@ class _MbAccueilPageState extends State<MbAccueilPage>
           // Appui long sur le titre : écran complet d'origine (dépannage par Sébastien).
           onLongPress: () => Navigator.of(context)
               .push(MaterialPageRoute(builder: (_) => HomePage())),
-          child: Text(_aideOuverte ? 'Aide à distance' : 'Monsieur Bricole',
-              style: const TextStyle(fontWeight: FontWeight.w600)),
+          child: Text(_aideOuverte ? 'Aide à distance' : 'Excalibur',
+              style: mbTitre.copyWith(fontSize: 23, color: _or)),
         ),
       ),
       body: SafeArea(
@@ -258,89 +260,12 @@ class _MbAccueilPageState extends State<MbAccueilPage>
   }
 
   // ---------------------------------------------------------------- accueil du portail
-  static const _site = 'https://www.monsieurbricole.net';
-
-  void _web(String chemin, String titre) {
-    gFFI.invokeMethod('mb_web', {'url': '$_site$chemin', 'titre': titre});
-  }
-
-  Widget _accueil() {
-    final pret = _etape == _Etape.pret;
-    final tuiles = <Widget>[
-      _tuile(Icons.storefront_rounded, 'Boutique', 'Outils, pièces, trouvailles',
-          _bleu, () => _web('/boutique', 'Boutique')),
-      _tuile(Icons.build_circle_rounded, 'Services', 'Le Circuit : réparation, informatique',
-          _vert, () => _web('/circuit', 'Services')),
-      _tuile(Icons.view_in_ar_rounded, 'Centre 3D', 'Le centre d’achat du Cercle',
-          const Color(0xFF6B4E16), () => _web('/centre', 'Centre 3D')),
-      _tuile(Icons.handyman_rounded, 'Coffre à outils', 'Calculateurs et outils gratuits',
-          const Color(0xFF7A3B2E), () => _web('/coffre', 'Coffre à outils')),
-      _tuile(Icons.smart_toy_rounded, 'Octet', 'Posez votre question',
-          const Color(0xFF2E5A7A), () => _web('/support?octet=1', 'Octet')),
-      _tuile(Icons.support_agent_rounded, 'Aide à distance',
-          pret ? 'Prêt' : 'À préparer (1 minute)', _or, () {
+  Widget _accueil() => MbTuiles(
+      aidePrete: _etape == _Etape.pret,
+      ouvrirAide: () {
         setState(() => _aideOuverte = true);
         _rafraichir();
-      }, texteFonce: true, pastille: !pret),
-    ];
-    return LayoutBuilder(builder: (context, c) {
-      final colonnes = c.maxWidth > 600 ? 3 : 2;
-      return GridView.count(
-        padding: const EdgeInsets.all(14),
-        crossAxisCount: colonnes,
-        mainAxisSpacing: 14,
-        crossAxisSpacing: 14,
-        childAspectRatio: 0.92,
-        children: tuiles,
-      );
-    });
-  }
-
-  Widget _tuile(IconData icone, String titre, String sous, Color fond,
-      VoidCallback action,
-      {bool texteFonce = false, bool pastille = false}) {
-    final couleur = texteFonce ? _bleu : _beige;
-    return Material(
-      color: fond,
-      borderRadius: BorderRadius.circular(22),
-      elevation: 3,
-      child: InkWell(
-        key: ValueKey('mb-tuile-$titre'),
-        borderRadius: BorderRadius.circular(22),
-        onTap: action,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Stack(children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icone, size: 64, color: texteFonce ? _bleu : _or),
-                const SizedBox(height: 10),
-                Text(titre,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: couleur)),
-                const SizedBox(height: 4),
-                Text(sous,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 14, color: couleur.withOpacity(0.85))),
-              ],
-            ),
-            if (pastille)
-              const Positioned(
-                  right: 0,
-                  top: 0,
-                  child: CircleAvatar(radius: 8, backgroundColor: Colors.red)),
-          ]),
-        ),
-      ),
-    );
-  }
+      });
 
   // ---------------------------------------------------------------- étapes
   Widget _etapes() {
@@ -372,7 +297,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
       case _Etape.controle:
         titre = 'Permettre l’aide sur l’écran';
         texte =
-            'Android ouvre le réglage « Accessibilité ».\n\n1. Touchez « Assistance Monsieur Bricole ».\n2. Activez l’interrupteur.\n3. Touchez « Autoriser ».\n\nL’application revient toute seule.';
+            'Android ouvre le réglage « Accessibilité ».\n\n1. Touchez « Excalibur ».\n2. Activez l’interrupteur.\n3. Touchez « Autoriser ».\n\nL’application revient toute seule.';
         bouton = 'Ouvrir le réglage';
         dessin = _dessinInterrupteur();
         break;
@@ -700,7 +625,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
       child: Row(
         children: [
           const Expanded(
-            child: Text('Utiliser Assistance Monsieur Bricole',
+            child: Text('Utiliser Excalibur',
                 style: TextStyle(fontSize: 16)),
           ),
           Container(

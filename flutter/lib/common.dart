@@ -3078,7 +3078,7 @@ int versionCmp(String v1, String v2) {
 // The full brand name is shown by the logo in the main window.
 const kBrandDisplayName = 'Monsieur Bricole Support';
 String brandDisplayName() =>
-    isAndroid ? 'Assistance Monsieur Bricole' : bind.mainGetAppNameSync();
+    isAndroid ? 'Excalibur' : bind.mainGetAppNameSync();
 
 String getWindowName({WindowType? overrideType}) {
   final name = bind.mainGetAppNameSync();
@@ -4141,7 +4141,7 @@ void earlyAssert() {
 // Since mb4 (2026-12-23) a release may hold only some platforms (Android/Mac releases are not
 // marked "latest", Windows keeps its own): the app scans the recent releases and takes the
 // highest -mbN that has a file for this platform.
-const kBrandBuild = 6;
+const kBrandBuild = 7;
 const kBrandReleasesApi =
     'https://api.github.com/repos/Nostradaseb/assistance-monsieurbricole/releases?per_page=20';
 final brandNewVersion = ''.obs;

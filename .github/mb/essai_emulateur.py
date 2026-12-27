@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Essai d'Excalibur sur un téléphone virtuel (GitHub Actions). Aucune publication sans cet essai réussi.
+
+1. Mise à jour par-dessus la version publique (même clé, numéro plus haut).
+2. Chaque tuile de l'accueil s'affiche ; chaque section du site s'ouvre dans l'app avec le bon contenu.
+3. Sans Internet : message clair, puis « Réessayer » fonctionne.
+4. Aucun plantage.
+Usage : essai_emulateur.py <nouvelle.apk> <ancienne.apk ou -> <dossier de sortie>"""
+import json, re, subprocess, sys, time, xml.etree.ElementTree as ET
+from pathlib import Path
+
+NEUF, VIEUX, SORTIE = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+SORTIE.mkdir(parents=True, exist_ok=True)
+PAQUET = 'net.monsieurbricole.assistance'
+# titre de la tuile -> mots attendus dans la page ouverte (un seul suffit)
+TUILES = {'Mon compte': ['Continuer avec Google'], 'Boutique': ['Rebricolé'], 'Services': ['Circuit'], 'Centre 3D': ['Centre', 'Invité', 'invité'],
+          'Octet': ['Octet'], 'Coffre à outils': ['Coffre'], 'Le Grimoire': ['Grimoire'], 'Discovery': ['Discovery'], 'Aide à distance': ['Recevoir les avis', 'Rester joignable', 'aide']}
+bilan = {'ok': [], 'echec': []}
+
+
+def adb(*a, delai=60, binaire=False):
+    r = subprocess.run(['adb', *a], capture_output=True, timeout=delai)
+    return r.stdout if binaire else (r.stdout + r.stderr).decode(errors='replace')
+
+
+def note(nom, ok, detail=''):
+    bilan['ok' if ok else 'echec'].append(nom + (f' : {detail}' if detail else ''))
+    print('OK   ' if ok else 'ÉCHEC', nom, detail, flush=True)
+
+
+def photo(nom):
+    (SORTIE / f'{nom}.png').write_bytes(adb('exec-out', 'screencap', '-p', binaire=True))
+
+
+def noeuds():
+    for _ in range(4):
+        adb('shell', 'rm', '-f', '/sdcard/f.xml')
+        adb('shell', 'uiautomator', 'dump', '/sdcard/f.xml')
+        x = adb('exec-out', 'cat', '/sdcard/f.xml')
+        try:
+            L = []
+            for n in ET.fromstring(x[x.index('<?xml'):]).iter('node'):
+                t = ' '.join(v for v in (n.get('text'), n.get('content-desc')) if v).replace('\n', ' ')
+                b = [int(v) for v in re.findall(r'\d+', n.get('bounds') or '')]
+                if t and len(b) == 4:
+                    L.append((t, b))
+            return L
+        except (ValueError, ET.ParseError):
+            time.sleep(2)      # page animée : l'arbre n'est pas stable, on reprend
+    return []
+
+
+def attendre(mots, secondes=40):
+    fin = time.time() + secondes
+    while time.time() < fin:
+        L = noeuds()
+        # « ANR » de l'image du téléphone virtuel (pas de notre app) : on touche « Wait »
+        gene = next((b for t, b in L if t == 'Wait'), None)
+        if gene:
+            toucher(gene)
+        for t, b in L:
+            if any(m in t for m in mots):
+                return b
+        time.sleep(2)
+    return None
+
+
+def toucher(b):
+    adb('shell', 'input', 'tap', str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2))
+
+
+def accueil():
+    adb('shell', 'am', 'force-stop', PAQUET)
+    adb('shell', 'monkey', '-p', PAQUET, '-c', 'android.intent.category.LAUNCHER', '1')
+    return attendre(['Mon compte'], 60)
+
+
+def tuile(titre):
+    for _ in range(4):
+        b = next((b for t, b in noeuds() if t.startswith(titre)), None)
+        if b and b[3] - b[1] > 60:
+            return b
+        adb('shell', 'input', 'swipe', '400', '1300', '400', '700', '400')
+        time.sleep(1)
+    return None
+
+
+def version():
+    m = re.search(r'versionCode=(\d+)', adb('shell', 'dumpsys', 'package', PAQUET))
+    return int(m.group(1)) if m else 0
+
+
+# --- 1. installation et mise à jour
+if VIEUX != '-':
+    r = adb('install', VIEUX, delai=240)
+    avant = version()
+    note('Version publique installée', 'Success' in r, str(avant))
+r = adb('install', '-r', NEUF, delai=240)
+note('Mise à jour par-dessus' if VIEUX != '-' else 'Installation', 'Success' in r, f'{version()} {"" if "Success" in r else r[-200:]}')
+if VIEUX != '-':
+    note('Numéro de version plus haut', version() > avant, f'{avant} -> {version()}')
+adb('logcat', '-c')
+
+# --- 2. les tuiles
+if not accueil():
+    photo('00-accueil')
+    note('Accueil', False, 'les tuiles ne s’affichent pas')
+else:
+    photo('00-accueil')
+    note('Accueil', True)
+    for i, (titre, mots) in enumerate(TUILES.items(), 1):
+        try:
+            b = tuile(titre)
+            if not b:
+                note(titre, False, 'tuile introuvable'); photo(f'{i:02d}-introuvable'); accueil(); continue
+            toucher(b)
+            time.sleep(4)
+            vu = attendre(mots, 45)
+            photo(f'{i:02d}-{re.sub("[^a-z0-9]+", "-", titre.lower())}')
+            note(titre, bool(vu), '' if vu else 'contenu attendu absent')
+        except subprocess.TimeoutExpired:
+            note(titre, False, 'délai dépassé')
+        accueil()
+
+    # --- 3. sans Internet
+    try:
+        adb('shell', 'svc', 'wifi', 'disable'); adb('shell', 'svc', 'data', 'disable'); time.sleep(4)
+        toucher(tuile('Discovery'))
+        vu = attendre(['Vérifiez votre connexion'], 30); photo('20-sans-internet')
+        note('Message sans Internet', bool(vu))
+        adb('shell', 'svc', 'wifi', 'enable'); adb('shell', 'svc', 'data', 'enable'); time.sleep(12)
+        b = attendre(['Réessayer'], 10)
+        if b:
+            toucher(b); time.sleep(4)
+        note('Réessayer', bool(attendre(['Projet Discovery', 'centre de recherche'], 40))); photo('21-reessayer')
+    except Exception as e:
+        note('Essai sans Internet', False, repr(e)[:150])
+
+# --- 4. plantages
+j = adb('logcat', '-b', 'crash', '-d')
+(SORTIE / 'plantages.txt').write_text(j)
+note('Aucun plantage', PAQUET not in j)
+(SORTIE / 'journal.txt').write_text(adb('logcat', '-d', '-t', '4000'))
+(SORTIE / 'bilan.json').write_text(json.dumps(bilan, ensure_ascii=False, indent=1))
+print(json.dumps(bilan, ensure_ascii=False, indent=1))
+sys.exit(1 if bilan['echec'] else 0)

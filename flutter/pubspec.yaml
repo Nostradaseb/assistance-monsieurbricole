@@ -159,6 +159,9 @@ flutter:
     - assets/
 
   fonts:
+    - family: Cinzel
+      fonts:
+        - asset: assets/cinzel.ttf
     - family: GestureIcons
       fonts:
         - asset: assets/gestures.ttf
