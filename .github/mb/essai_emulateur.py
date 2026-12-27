@@ -62,7 +62,7 @@ def attendre(mots, secondes=40):
             if any(m in t for m in mots):
                 return b
         # question d'Android (avis) : le client touche « Autoriser »
-        permis = next((b for t, b in L if t == 'Allow'), None)
+        permis = next((b for t, b in L if t.lower() == 'allow'), None)
         if permis:
             toucher(permis)
         time.sleep(2)
@@ -73,8 +73,8 @@ def fond_peint():
     """L'image de fond est-elle là? Un fond uni (image absente de l'APK, vu le 2026-12-27) donne une seule couleur."""
     b = adb('exec-out', 'screencap', binaire=True)
     l, h = int.from_bytes(b[:4], 'little'), int.from_bytes(b[4:8], 'little')
-    debut, bande = len(b) - l * h * 4, range(int(h * .84), int(h * .95), 4)
-    return len({b[debut + 4 * (y * l + x):debut + 4 * (y * l + x) + 3] for y in bande for x in range(0, l, 4)})
+    debut, bande = len(b) - l * h * 4, range(int(h * .2), int(h * .85), 2)   # marge de gauche : aucune tuile, seulement le fond
+    return len({b[debut + 4 * (y * l + x):debut + 4 * (y * l + x) + 3] for y in bande for x in range(2, 24, 2)})
 
 
 def toucher(b):
@@ -123,7 +123,7 @@ if not accueil():
 else:
     photo('00-accueil')
     note('Accueil', True)
-    n = fond_peint(); note('Fond peint de l’accueil', n > 100, f'{n} couleurs')
+    n = fond_peint(); note('Fond peint de l’accueil', n > 40, f'{n} couleurs')
     for i, (titre, mots) in enumerate(TUILES.items(), 1):
         try:
             b = tuile(titre)
