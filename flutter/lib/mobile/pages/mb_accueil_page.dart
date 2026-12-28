@@ -43,6 +43,9 @@ class _MbAccueilPageState extends State<MbAccueilPage>
   bool _ecranOk = false;
   bool _premierEtat = false;
   int _sdk = 0;
+  // Toucher l'écran du client (Accessibilité) est FACULTATIF (OP 2026-12-28 : « vraiment compliqué ») :
+  // une app installée depuis le navigateur a ce réglage bloqué par Android. Voir l'écran suffit pour guider.
+  bool _veutControle = false;
   bool _controleDemande = false; // le client est allé dans les Paramètres
   bool _relie = false;
   String _prenom = '';
@@ -147,8 +150,8 @@ class _MbAccueilPageState extends State<MbAccueilPage>
 
   _Etape get _etape {
     if (!_avisOk) return _Etape.avis;
-    if (!_batterieOk) return _Etape.batterie;
-    if (!_controleOk) return _Etape.controle;
+    // Batterie : offerte sur l'écran Prêt, plus une étape.
+    if (_veutControle && !_controleOk) return _Etape.controle;
     // Le partage d'écran n'est PLUS tenu en permanence (mb5) : Android masque les notifications
     // tant qu'un partage est actif. Il est demandé à chaque séance, au moment d'Accepter.
     return _Etape.pret;
@@ -204,7 +207,12 @@ class _MbAccueilPageState extends State<MbAccueilPage>
     return PopScope(
       canPop: !_aideOuverte,
       onPopInvoked: (aFerme) {
-        if (!aFerme && _aideOuverte) setState(() => _aideOuverte = false);
+        if (!aFerme && _aideOuverte) {
+          setState(() {
+            _aideOuverte = false;
+            _veutControle = false;
+          });
+        }
       },
       child: Scaffold(
       backgroundColor: _aideOuverte ? _beige : mbNuit,
@@ -217,7 +225,10 @@ class _MbAccueilPageState extends State<MbAccueilPage>
             ? IconButton(
                 tooltip: 'Accueil',
                 icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () => setState(() => _aideOuverte = false))
+                onPressed: () => setState(() {
+                      _aideOuverte = false;
+                      _veutControle = false;
+                    }))
             : null,
         title: GestureDetector(
           // Appui long sur le titre : écran complet d'origine (dépannage par Sébastien).
@@ -272,8 +283,8 @@ class _MbAccueilPageState extends State<MbAccueilPage>
     final etape = _etape;
     final liste = <_Etape>[
       if (_sdk >= 33) _Etape.avis,
-      if (!_batterieLibre || etape == _Etape.batterie) _Etape.batterie,
-      _Etape.controle,
+      if (etape == _Etape.batterie) _Etape.batterie,
+      if (etape == _Etape.controle) _Etape.controle,
     ];
     final n = liste.indexOf(etape) + 1;
     String titre, texte, bouton;
@@ -316,6 +327,11 @@ class _MbAccueilPageState extends State<MbAccueilPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (etape == _Etape.controle)
+            const Text('Facultatif',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.black54, fontSize: 16)),
+          if (etape != _Etape.controle && liste.length > 1) ...[
           Text('Étape $n sur ${liste.length}',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.black54, fontSize: 16)),
@@ -334,6 +350,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
                 ),
             ],
           ),
+          ],
           const SizedBox(height: 24),
           Text(titre,
               textAlign: TextAlign.center,
@@ -361,6 +378,17 @@ class _MbAccueilPageState extends State<MbAccueilPage>
                       fontSize: 22, fontWeight: FontWeight.bold)),
             ),
           ),
+          if (etape == _Etape.controle) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 56,
+              child: TextButton(
+                onPressed: () => setState(() => _veutControle = false),
+                child: const Text('Laisser faire',
+                    style: TextStyle(fontSize: 20, color: _vert)),
+              ),
+            ),
+          ],
           if (etape == _Etape.controle && _controleDemande && _sdk >= 33)
             _aideRestreint(),
         ],
@@ -425,7 +453,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
                   style: const TextStyle(
                       fontSize: 34, fontWeight: FontWeight.bold, color: _vert)),
               const SizedBox(height: 16),
-              const Text('Sébastien ou Octet peut vous aider.',
+              const Text('Sébastien ou Octet peut voir votre écran et vous guider.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 22, color: Colors.black87)),
               const SizedBox(height: 12),
@@ -451,6 +479,17 @@ class _MbAccueilPageState extends State<MbAccueilPage>
                   onPressed: () => gFFI.invokeMethod('mb_demander_batterie'),
                   child: const Text(
                       'Android peut endormir l’application la nuit. Touchez ici pour l’en empêcher.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 15, color: _vert)),
+                ),
+              if (!_controleOk)
+                TextButton(
+                  onPressed: () => setState(() {
+                    _dejaOuvert.remove(_Etape.controle);
+                    _veutControle = true;
+                  }),
+                  child: const Text(
+                      'Facultatif : nous laisser toucher l’écran à votre place.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 15, color: _vert)),
                 ),

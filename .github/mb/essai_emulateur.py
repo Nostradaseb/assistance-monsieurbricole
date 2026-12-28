@@ -17,7 +17,7 @@ SORTIE.mkdir(parents=True, exist_ok=True)
 PAQUET = 'net.monsieurbricole.assistance'
 # titre de la tuile -> mots attendus dans la page ouverte (un seul suffit)
 TUILES = {'Mon compte': ['Continuer avec Google'], 'Boutique': ['Rebricolé'], 'Services': ['Circuit'], 'Centre 3D': ['Centre', 'Invité', 'invité'],
-          'Octet': ['Parler à Octet'], 'Coffre à outils': ['Coffre'], 'Le Grimoire': ['Grimoire'], 'Discovery': ['Discovery'], 'Aide à distance': ['Rester joignable', 'run in background']}   # 2e étape : la 1re (avis) a donc été acceptée pour vrai
+          'Octet': ['Parler à Octet'], 'Coffre à outils': ['Coffre'], 'Le Grimoire': ['Grimoire'], 'Discovery': ['Discovery'], 'Aide à distance': ['Prêt.']}   # une seule question d'Android (avis), acceptée pour vrai, puis l'écran Prêt
 bilan = {'ok': [], 'echec': []}
 
 
