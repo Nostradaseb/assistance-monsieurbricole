@@ -319,6 +319,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          # swangle : avec le rendu « swiftshader » par défaut, le téléphone virtuel lui-même s'éteint sur /coffre et l'accueil
+          # du site (essais croisés du 2026-12-28, run 52344186592 : même app, même page, swangle tient).
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           script: python3 .github/mb/essai_emulateur.py apk/Assistance-MonsieurBricole.apk ancienne.apk essai
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()

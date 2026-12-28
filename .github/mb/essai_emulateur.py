@@ -35,7 +35,19 @@ def photo(nom):
     (SORTIE / f'{nom}.png').write_bytes(adb('exec-out', 'screencap', '-p', binaire=True))
 
 
+def vivant():
+    return adb('get-state').strip() == 'device'
+
+
+def finir():
+    (SORTIE / 'bilan.json').write_text(json.dumps(bilan, ensure_ascii=False, indent=1))
+    print(json.dumps(bilan, ensure_ascii=False, indent=1))
+    sys.exit(1 if bilan['echec'] else 0)
+
+
 def noeuds():
+    if not vivant():      # inutile d'attendre 17 minutes un téléphone éteint (2026-12-28) : échec tout de suite
+        note('Téléphone virtuel', False, 's’est éteint pendant l’essai'); finir()
     for _ in range(4):
         adb('shell', 'rm', '-f', '/sdcard/f.xml')
         adb('shell', 'uiautomator', 'dump', '/sdcard/f.xml')
@@ -220,6 +232,4 @@ try:
 except Exception as e:
     note('Accueil du site', False, repr(e)[:150])
 plantages('Aucun plantage après l’accueil du site')
-(SORTIE / 'bilan.json').write_text(json.dumps(bilan, ensure_ascii=False, indent=1))
-print(json.dumps(bilan, ensure_ascii=False, indent=1))
-sys.exit(1 if bilan['echec'] else 0)
+finir()
