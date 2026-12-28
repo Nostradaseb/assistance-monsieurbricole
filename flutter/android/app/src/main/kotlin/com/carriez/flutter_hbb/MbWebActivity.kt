@@ -435,6 +435,8 @@ f.onerror=function(){A.echec()};f.readAsDataURL(b)}).catch(function(){A.echec()}
                         putExtra(CalendarContract.Events.DESCRIPTION, note.take(500))
                         putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, d)
                         putExtra(CalendarContract.EXTRA_EVENT_END_TIME, f)
+                        // Dans sa propre fenêtre : sinon, en revenant à Excalibur, on retombait sur le calendrier
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     })
                 } catch (e: Exception) {
                     Log.w(TAG, "aucun calendrier: $e"); dire("Aucun calendrier sur ce téléphone.")
