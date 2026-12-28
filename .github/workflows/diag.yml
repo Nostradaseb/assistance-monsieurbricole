@@ -8,15 +8,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        p: [coffre, accueil, coffre-sans-radial-hero, coffre-sans-anim, coffre-sans-flou, coffre-sans-script]
+        p: [coffre, accueil, coffre-sans-radial-hero, coffre-sans-anim, coffre-sans-flou, coffre-sans-script, "app:coffre", "app:"]
         g: [swiftshader_indirect]
         include:
-          - { p: coffre, g: swangle_indirect }
-          - { p: accueil, g: swangle_indirect }
+          - { p: "app:coffre", g: swangle_indirect }
+          - { p: "app:", g: swangle_indirect }
+          - { p: "app:grimoire", g: swiftshader_indirect }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - run: |
-          python3 variantes.py; (cd w && nohup python3 -m http.server 8000 >/dev/null 2>&1 &)
+          python3 variantes.py; (cd w && nohup python3 -u -m http.server 8000 >/tmp/acces.log 2>&1 &)
+          curl -fsSL --retry 3 -o app.apk https://github.com/${{ github.repository }}/releases/download/courant/Excalibur.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
@@ -27,7 +29,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu ${{ matrix.g }} -no-snapshot -noaudio -no-boot-anim
-          script: bash essai.sh ${{ matrix.p }}
+          script: bash essai.sh '${{ matrix.p }}'
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
-        with: { name: "vue-${{ matrix.p }}-${{ matrix.g }}", path: "vue*.png" }
+        with: { name: "vue-${{ strategy.job-index }}", path: "vue*.png" }
