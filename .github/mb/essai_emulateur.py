@@ -9,7 +9,7 @@
 6. Aucun plantage.
 7. La page d'accueil du site s'ouvre.
 Usage : essai_emulateur.py <nouvelle.apk> <ancienne.apk ou -> <dossier de sortie>"""
-import json, re, subprocess, sys, time, xml.etree.ElementTree as ET
+import json, re, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
 from pathlib import Path
 
 NEUF, VIEUX, SORTIE = sys.argv[1], sys.argv[2], Path(sys.argv[3])
@@ -18,6 +18,13 @@ PAQUET = 'net.monsieurbricole.assistance'
 # titre de la tuile -> mots attendus dans la page ouverte (un seul suffit)
 TUILES = {'Mon compte': ['Continuer avec Google'], 'Boutique': ['Rebricolé'], 'Services': ['Circuit'], 'Centre 3D': ['Centre', 'Invité', 'invité'],
           'Octet': ['Parler à Octet'], 'Coffre à outils': ['Coffre'], 'Le Grimoire': ['Grimoire'], 'Discovery': ['Discovery'], 'Aide à distance': ['Prêt.']}   # une seule question d'Android (avis), acceptée pour vrai, puis l'écran Prêt
+# Tuiles de saison ajoutées par le site (l'encan) : essayées seulement quand elles y sont
+try:
+    EN_LIGNE = json.loads(urllib.request.urlopen(urllib.request.Request('https://www.monsieurbricole.net/app/accueil.json', headers={'user-agent': 'essai-excalibur'}), timeout=30).read())
+    if any(t['id'] == 'encan' for t in EN_LIGNE['tuiles']):
+        TUILES['L’Encan du Cercle'] = ['Misez tranquille']
+except Exception as e:
+    print('accueil.json illisible :', repr(e)[:150], flush=True)
 bilan = {'ok': [], 'echec': []}
 
 
@@ -191,6 +198,14 @@ else:
     fonction('Partager', 'Essayer le partage', '31-partager', lambda: attendre(['Message partagé par Excalibur'], 30))
     adb('shell', 'rm', '-f', '/sdcard/Download/essai-excalibur.svg')
     fonction('Enregistrer un fichier', 'Essayer le téléchargement', '32-enregistrer', lambda: '<svg' in adb('shell', 'cat', '/sdcard/Download/essai-excalibur.svg'))
+
+    # Le calendrier s'ouvre (ou l'app dit qu'il n'y en a pas : certains téléphones virtuels n'ont pas de calendrier)
+    def calendrier():
+        haut = [l for l in adb('shell', 'dumpsys', 'activity', 'activities').splitlines() if 'ResumedActivity' in l]
+        ouvert, absent = any('calendar' in l.lower() for l in haut), 'aucun calendrier' in adb('logcat', '-d', '-s', 'MbWeb')
+        print('     calendrier :', 'ouvert' if ouvert else 'absent de ce téléphone' if absent else haut[:2], flush=True)
+        return ouvert or absent
+    fonction('Rappel au calendrier', 'Essayer le rappel', '35-rappel', calendrier)
 
     # --- 5. solidité
     try:

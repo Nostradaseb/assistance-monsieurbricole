@@ -22,6 +22,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
@@ -416,6 +417,27 @@ f.onerror=function(){A.echec()};f.readAsDataURL(b)}).catch(function(){A.echec()}
                     }, "Partager"))
                 } catch (e: Exception) {
                     Log.w(TAG, "partager: $e")
+                }
+            }
+        }
+
+        /** Ouvre le calendrier du téléphone, événement déjà rempli : le client n'a qu'à enregistrer. Aucune permission. */
+        @JavascriptInterface
+        fun calendrier(sujet: String, debut: String, fin: String, note: String) {
+            if (!surNotreSite) return
+            val d = debut.toLongOrNull() ?: return
+            val f = fin.toLongOrNull()?.takeIf { it > d } ?: (d + 3_600_000L)
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                try {
+                    startActivity(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).apply {
+                        putExtra(CalendarContract.Events.TITLE, sujet.take(120))
+                        putExtra(CalendarContract.Events.DESCRIPTION, note.take(500))
+                        putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, d)
+                        putExtra(CalendarContract.EXTRA_EVENT_END_TIME, f)
+                    })
+                } catch (e: Exception) {
+                    Log.w(TAG, "aucun calendrier: $e"); dire("Aucun calendrier sur ce téléphone.")
                 }
             }
         }
