@@ -29,6 +29,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -164,6 +165,17 @@ f.onerror=function(){A.echec()};f.readAsDataURL(b)}).catch(function(){A.echec()}
         panne = ecranPanne()
         zone.addView(panne, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         racine.addView(zone, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // Android 15+ dessine l'app sous l'heure et sous les boutons du bas : on leur laisse leur place
+        // (Samsung de Sébastien, 2026-12-28 : « Accueil » était écrit par-dessus l'heure).
+        if (Build.VERSION.SDK_INT >= 35) {
+            racine.setOnApplyWindowInsetsListener { _, i ->
+                val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                val clavier = i.getInsets(WindowInsets.Type.ime()).bottom
+                barre.setPadding(dp(6) + b.left, dp(6) + b.top, dp(12) + b.right, dp(6))
+                zone.setPadding(b.left, 0, b.right, maxOf(b.bottom, clavier))
+                WindowInsets.CONSUMED
+            }
+        }
         setContentView(racine)
 
         val cm = CookieManager.getInstance()

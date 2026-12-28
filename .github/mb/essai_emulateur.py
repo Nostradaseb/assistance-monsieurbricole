@@ -139,6 +139,9 @@ else:
             vu = attendre(mots, 45)
             photo(f'{i:02d}-{re.sub("[^a-z0-9]+", "-", titre.lower())}')
             note(titre, bool(vu), '' if vu else 'contenu attendu absent')
+            if titre == 'Mon compte':      # Android 15+ : la barre ne doit pas passer sous l'heure
+                h = next((b[1] for t, b in noeuds() if t.startswith('‹')), 0)
+                note('Barre du haut sous l’heure du téléphone', h > 70, f'{h} px du bord')
         except subprocess.TimeoutExpired:
             note(titre, False, 'délai dépassé')
         accueil()
