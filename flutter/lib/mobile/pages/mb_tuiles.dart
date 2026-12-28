@@ -319,7 +319,7 @@ class _MbTuilesState extends State<MbTuiles> with WidgetsBindingObserver {
   Widget _carte(MbTuile t) {
     final aide = t.id == 'aide';
     final sous =
-        aide ? (widget.aidePrete ? 'Prêt' : 'À préparer (1 minute)') : t.sous;
+        aide ? (widget.aidePrete ? 'Prêt' : 'Touchez, on vous aide') : t.sous;
     final icone = Icon(_icones[t.icone] ?? Icons.star_rounded,
         size: t.large ? 46 : 42, color: mbOr);
     final textes = [

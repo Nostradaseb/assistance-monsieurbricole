@@ -36,7 +36,6 @@ class _MbAccueilPageState extends State<MbAccueilPage>
   Timer? _minuterie;
   StreamSubscription? _liens;
   bool _avisOk = false;
-  bool _batterieOk = false; // exemptée, ou déjà demandée une fois (refus = on n'insiste pas)
   bool _batterieLibre = true; // vraiment exemptée d'optimisation de batterie
   String _etatClients = '';
   bool _controleOk = false;
@@ -58,6 +57,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
   bool _auPremierPlan = true;
   // Portail (mb6) : accueil à tuiles ; « Aide à distance » = les étapes / l'écran Prêt.
   bool _aideOuverte = false;
+  bool _aideVoulue = false; // a déjà ouvert « Aide à distance » sur cet appareil
   bool _veille = false;
 
   @override
@@ -104,8 +104,6 @@ class _MbAccueilPageState extends State<MbAccueilPage>
           await gFFI.invokeMethodWithResult<Map<dynamic, dynamic>>('mb_etat');
       final sdk = (etat?['sdk'] as int?) ?? 0;
       final batterieLibre = etat?['batterie'] != false;
-      final batterieDemandee =
-          bind.mainGetLocalOption(key: 'mb-batterie-demandee') == 'Y';
       // Demandes de connexion en attente, lues côté Rust : l'interface peut avoir été
       // recréée après la demande (appli tuée, relancée par le service) sans l'avoir reçue.
       final etatClients = await bind.cmGetClientsState();
@@ -123,8 +121,11 @@ class _MbAccueilPageState extends State<MbAccueilPage>
         _sdk = sdk;
         _avisOk = avis;
         _batterieLibre = batterieLibre;
-        _batterieOk = batterieLibre || batterieDemandee;
         _controleOk = etat?['input'] == true;
+        // déjà prêt avant mb8 (contrôle activé) : reste joignable
+        _aideVoulue = _aideVoulue ||
+            _controleOk ||
+            bind.mainGetLocalOption(key: 'mb-aide-voulue') == 'Y';
         _ecranOk = etat?['media'] == true;
         _relie = relie;
         _prenom = prenom;
@@ -133,7 +134,12 @@ class _MbAccueilPageState extends State<MbAccueilPage>
       });
       // Une fois prêt, toute autorisation perdue plus tard (redémarrage, Android 14 qui
       // redemande le partage d'écran) rouvre son écran système toute seule.
-      if (_etape == _Etape.pret) {
+      // Seulement pour qui a ouvert « Aide à distance » : un client qui magasine n'a ni service ni avis permanent.
+      if (_aideOuverte && !_aideVoulue) {
+        _aideVoulue = true;
+        await bind.mainSetLocalOption(key: 'mb-aide-voulue', value: 'Y');
+      }
+      if (_etape == _Etape.pret && _aideVoulue) {
         _dejaOuvert.clear();
         // Service au premier plan, sans partage d'écran : le poste reste joignable.
         if (!_veille) {
@@ -272,7 +278,7 @@ class _MbAccueilPageState extends State<MbAccueilPage>
 
   // ---------------------------------------------------------------- accueil du portail
   Widget _accueil() => MbTuiles(
-      aidePrete: _etape == _Etape.pret,
+      aidePrete: _aideVoulue && _etape == _Etape.pret,
       ouvrirAide: () {
         setState(() => _aideOuverte = true);
         _rafraichir();

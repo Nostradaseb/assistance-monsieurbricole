@@ -126,6 +126,8 @@ if not accueil():
 else:
     photo('00-accueil')
     note('Accueil', True)
+    s = adb('shell', 'dumpsys', 'activity', 'services', PAQUET)
+    note('Aucun service d’aide avant d’ouvrir la tuile', 'MainService' not in s)
     n = fond_peint(); note('Fond peint de l’accueil', n > 40, f'{n} couleurs')
     for i, (titre, mots) in enumerate(TUILES.items(), 1):
         try:
