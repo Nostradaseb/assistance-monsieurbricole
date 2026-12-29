@@ -23,7 +23,7 @@ try:
     EN_LIGNE = json.loads(urllib.request.urlopen(urllib.request.Request('https://www.monsieurbricole.net/app/accueil.json', headers={'user-agent': 'essai-excalibur'}), timeout=30).read())
     if any(t['id'] == 'encan' for t in EN_LIGNE['tuiles']):
         TUILES['L’Encan du Cercle'] = ['Misez tranquille']
-    for i, titre, mots in (('lecture', 'Lire', ['salle de lecture']), ('jeux', 'Jeux', ['Arcade']), ('cuisine', 'La Cuisine', ['Cuisine'])):
+    for i, titre, mots in (('lecture', 'Lire', ['salle de lecture']), ('jeux', 'Jeux', ['Arcade']), ('cuisine', 'La Cuisine', ['Cuisine']), ('gym', 'Le Gym', ['Votre coach', 'Bâtir mon plan'])):
         if any(t['id'] == i for t in EN_LIGNE['tuiles']):
             TUILES[titre] = mots
 except Exception as e:
