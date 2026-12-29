@@ -53,11 +53,18 @@ const _icones = <String, IconData>{
   'etoile': Icons.star_rounded,
 };
 
+// Tuiles peintes livrées dans l'app (assets/tuile_<id>.jpg). Une tuile ajoutée plus tard par le site
+// peut donner son image (« image », sur notre site) ; sans image, elle garde son icône dorée.
+const _peintes = {
+  'aide', 'boutique', 'centre', 'coffre', 'compte', 'cuisine', 'discovery', //
+  'encan', 'grimoire', 'jeux', 'lecture', 'octet', 'services'
+};
+
 class MbTuile {
-  final String id, titre, sous, chemin, icone;
+  final String id, titre, sous, chemin, icone, image;
   final bool large;
   const MbTuile(this.id, this.titre, this.sous, this.chemin,
-      {String? icone, this.large = false})
+      {String? icone, this.large = false, this.image = ''})
       : icone = icone ?? id;
 
   /// null = tuile invalide (on n'ouvre jamais autre chose qu'une page de notre site).
@@ -70,23 +77,34 @@ class MbTuile {
         titre.length > 30) return null;
     if (id != 'aide' && !mbCheminSur(chemin)) return null;
     return MbTuile(id, titre, '${d['sous'] ?? ''}', chemin,
-        icone: '${d['icone'] ?? id}', large: d['large'] == true);
+        icone: '${d['icone'] ?? id}',
+        large: d['large'] == true,
+        image: RegExp(r'^/app/tuiles/[a-z0-9-]{1,30}\.jpg$')
+                .hasMatch('${d['image'] ?? ''}')
+            ? '${d['image']}'
+            : '');
   }
 }
 
 bool mbCheminSur(String c) => RegExp(r'^/(?!/)[\w\-./?=&%#]*$').hasMatch(c);
 
 const _parDefaut = <MbTuile>[
-  MbTuile('compte', 'Mon compte', 'Commandes, abonnement, crédits', '/compte',
+  MbTuile('centre', 'Centre 3D', 'Visitez nos boutiques', '/centre',
       large: true),
   MbTuile('boutique', 'Boutique', 'Outils, pièces, trouvailles', '/boutique'),
-  MbTuile('services', 'Services', 'Réparation, informatique', '/circuit'),
-  MbTuile('centre', 'Centre 3D', 'Visitez nos boutiques', '/centre'),
-  MbTuile('octet', 'Octet', 'Posez votre question', '/support?octet=1'),
+  MbTuile('jeux', 'Jeux', 'Toc, cartes et dés', '/arcade#jouer'),
+  MbTuile('cuisine', 'La Cuisine', 'Repas et liste d’épicerie', '/cuisine',
+      icone: 'epicerie'),
+  MbTuile('lecture', 'Lire', 'Des livres gratuits', '/librairie/lire',
+      icone: 'livre'),
   MbTuile('coffre', 'Coffre à outils', 'Calculateurs gratuits', '/coffre'),
-  MbTuile('grimoire', 'Le Grimoire', 'Aperçu du livre du savoir', '/grimoire'),
+  MbTuile('grimoire', 'Le Grimoire', 'Le livre du savoir', '/grimoire'),
   MbTuile('discovery', 'Discovery', 'La science dans la cour', '/discovery'),
+  MbTuile('services', 'Services', 'Réparation, informatique', '/circuit'),
+  MbTuile('octet', 'Octet', 'Posez votre question', '/support?octet=1'),
   MbTuile('aide', 'Aide à distance', '', ''),
+  MbTuile('compte', 'Mon compte', 'Commandes, abonnement, crédits', '/compte',
+      large: true),
 ];
 
 /// Liste lue du JSON du site ; null si elle est inutilisable.
@@ -100,7 +118,7 @@ List<MbTuile>? mbLireTuiles(String corps) {
       if (t != null && !l.any((y) => y.id == t.id)) l.add(t);
     }
     // L'aide à distance fait partie de l'app elle-même : jamais retirée par le site.
-    if (!l.any((t) => t.id == 'aide')) l.add(_parDefaut.last);
+    if (!l.any((t) => t.id == 'aide')) l.add(_parDefaut.firstWhere((t) => t.id == 'aide'));
     return l.length < 4 ? null : l;
   } catch (_) {
     return null;
@@ -235,26 +253,69 @@ class _MbTuilesState extends State<MbTuiles> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return Stack(fit: StackFit.expand, children: [
       Image.asset('assets/excalibur_fond.jpg',
-          fit: BoxFit.cover, alignment: Alignment.bottomCenter),
+          fit: BoxFit.cover, alignment: Alignment.topCenter),
       LayoutBuilder(builder: (context, c) {
         final colonnes = c.maxWidth > 600 ? 3 : 2;
         return ListView(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 22),
+          padding: const EdgeInsets.only(bottom: 22),
           children: [
-            Obx(() => stateGlobal.updateUrl.value.isEmpty
-                ? const SizedBox.shrink()
-                : _bandeau(Icons.system_update_rounded,
-                    'Une nouvelle version est prête. Touchez pour l’installer.',
-                    () => _web('/application', 'Mise à jour'))),
-            if (_annonce.isNotEmpty)
-              _bandeau(Icons.auto_awesome_rounded, _annonce,
-                  () => _web(_annonceChemin, 'Excalibur')),
-            ..._rangees(colonnes),
+            _entete(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Obx(() => stateGlobal.updateUrl.value.isEmpty
+                      ? const SizedBox.shrink()
+                      : _bandeau(
+                          Icons.system_update_rounded,
+                          'Une nouvelle version est prête. Touchez pour l’installer.',
+                          () => _web('/application', 'Mise à jour'))),
+                  if (_annonce.isNotEmpty)
+                    _bandeau(Icons.auto_awesome_rounded, _annonce,
+                        () => _web(_annonceChemin, 'Excalibur')),
+                  ..._rangees(colonnes),
+                ],
+              ),
+            ),
           ],
         );
       }),
     ]);
   }
+
+  // L'épée dans la pierre, qui se fond dans le ciel derrière les tuiles.
+  Widget _entete() => SizedBox(
+        height: 200,
+        child: Stack(fit: StackFit.expand, children: [
+          ExcludeSemantics(
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, .62, 1],
+                colors: [Colors.white, Colors.white, Colors.transparent],
+              ).createShader(r),
+              child: Image.asset('assets/excalibur_fond.jpg',
+                  fit: BoxFit.cover, alignment: const Alignment(0, .52)),
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomLeft,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+              child: Text('On va où?',
+                  style: mbTitre.copyWith(
+                      fontSize: 27,
+                      color: mbBeige,
+                      shadows: const [
+                        Shadow(blurRadius: 14, color: Colors.black)
+                      ])),
+            ),
+          ),
+        ]),
+      );
 
   Widget _bandeau(IconData icone, String texte, VoidCallback action) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -316,50 +377,89 @@ class _MbTuilesState extends State<MbTuiles> with WidgetsBindingObserver {
     return sortie;
   }
 
+  Widget _dorure(MbTuile t) => Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Icon(_icones[t.icone] ?? Icons.star_rounded,
+              size: 44, color: mbOr)));
+
+  Widget _image(MbTuile t) => _peintes.contains(t.id)
+      ? Image.asset('assets/tuile_${t.id}.jpg',
+          fit: BoxFit.cover, errorBuilder: (_, __, ___) => _dorure(t))
+      : t.image.isNotEmpty
+          ? Image.network('$_site${t.image}',
+              fit: BoxFit.cover, errorBuilder: (_, __, ___) => _dorure(t))
+          : _dorure(t);
+
   Widget _carte(MbTuile t) {
-    final aide = t.id == 'aide';
-    final sous =
-        aide ? (widget.aidePrete ? 'Prêt' : 'Touchez, on vous aide') : t.sous;
-    final icone = Icon(_icones[t.icone] ?? Icons.star_rounded,
-        size: t.large ? 46 : 42, color: mbOr);
-    final textes = [
-      Text(t.titre,
-          textAlign: t.large ? TextAlign.left : TextAlign.center,
-          style: mbTitre.copyWith(
-              fontSize: t.large ? 21 : 17, height: 1.15, color: mbBeige)),
-      const SizedBox(height: 4),
-      Text(sous,
-          textAlign: t.large ? TextAlign.left : TextAlign.center,
-          style: const TextStyle(fontSize: 14, color: Color(0xFFD5D9E8))),
-    ];
+    final sous = t.id == 'aide'
+        ? (widget.aidePrete ? 'Prêt' : 'Touchez, on vous aide')
+        : t.sous;
+    final forme = BorderRadius.circular(18);
+    // La première grande tuile est la vedette ; les autres grandes restent basses.
+    final vedette = t.large && _tuiles.first.id == t.id;
     return Material(
-      color: const Color(0xD9101A3A),
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Color(0xA6D4A843), width: 1.2)),
-      child: InkWell(
-        key: ValueKey('mb-tuile-${t.id}'),
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => _toucher(t),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-              horizontal: t.large ? 18 : 10, vertical: t.large ? 14 : 15),
-          child: t.large
-              ? Row(children: [
-                  icone,
-                  const SizedBox(width: 16),
-                  Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: textes)),
-                  const Icon(Icons.chevron_right_rounded,
-                      color: mbOr, size: 30),
-                ])
-              : Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [icone, const SizedBox(height: 8), ...textes]),
+      color: const Color(0xFF101A3A),
+      borderRadius: forme,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(children: [
+        Positioned.fill(child: ExcludeSemantics(child: _image(t))),
+        // Voile : le texte reste lisible sur la peinture
+        const Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [.3, .6, 1],
+                colors: [
+                  Color(0x000A0E1A),
+                  Color(0xA60A0E1A),
+                  Color(0xF20A0E1A)
+                ],
+              ),
+            ),
+          ),
         ),
-      ),
+        InkWell(
+          key: ValueKey('mb-tuile-${t.id}'),
+          borderRadius: forme,
+          onTap: () => _toucher(t),
+          child: Container(
+            constraints: BoxConstraints(
+                minHeight: vedette
+                    ? 196
+                    : t.large
+                        ? 112
+                        : 164),
+            padding: const EdgeInsets.fromLTRB(13, 60, 10, 12),
+            decoration: BoxDecoration(
+                borderRadius: forme,
+                border: Border.all(color: const Color(0xA6D4A843), width: 1.2)),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(t.titre,
+                    style: mbTitre.copyWith(
+                        fontSize: vedette
+                            ? 25
+                            : t.large
+                                ? 21
+                                : 17.5,
+                        height: 1.15,
+                        color: mbBeige)),
+                const SizedBox(height: 3),
+                Text(sous,
+                    style: TextStyle(
+                        fontSize: vedette ? 16 : 14,
+                        color: const Color(0xFFE3E6F0))),
+              ],
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }

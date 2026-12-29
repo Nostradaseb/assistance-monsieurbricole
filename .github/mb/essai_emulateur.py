@@ -23,6 +23,9 @@ try:
     EN_LIGNE = json.loads(urllib.request.urlopen(urllib.request.Request('https://www.monsieurbricole.net/app/accueil.json', headers={'user-agent': 'essai-excalibur'}), timeout=30).read())
     if any(t['id'] == 'encan' for t in EN_LIGNE['tuiles']):
         TUILES['L’Encan du Cercle'] = ['Misez tranquille']
+    for i, titre, mots in (('lecture', 'Lire', ['salle de lecture']), ('jeux', 'Jeux', ['Arcade']), ('cuisine', 'La Cuisine', ['Cuisine'])):
+        if any(t['id'] == i for t in EN_LIGNE['tuiles']):
+            TUILES[titre] = mots
 except Exception as e:
     print('accueil.json illisible :', repr(e)[:150], flush=True)
 bilan = {'ok': [], 'echec': []}
@@ -106,14 +109,14 @@ def toucher(b):
 def accueil():
     adb('shell', 'input', 'keyevent', 'HOME')
     # une question d'Android restée ouverte cacherait l'accueil
-    for p in (PAQUET, 'com.google.android.permissioncontroller', 'com.android.permissioncontroller', 'com.android.settings'):
+    for p in (PAQUET, 'com.google.android.permissioncontroller', 'com.android.permissioncontroller', 'com.android.settings', 'com.google.android.calendar'):
         adb('shell', 'am', 'force-stop', p)
     adb('shell', 'monkey', '-p', PAQUET, '-c', 'android.intent.category.LAUNCHER', '1')
-    return attendre(['Mon compte'], 60)
+    return attendre(['On va où'], 60)
 
 
 def tuile(titre):
-    for _ in range(4):
+    for _ in range(9):
         b = next((b for t, b in noeuds() if t.startswith(titre)), None)
         if b and b[3] - b[1] > 60:
             return b
@@ -212,13 +215,13 @@ else:
         accueil(); page('https://www.monsieurbricole.net/app/essai'); attendre(['Essayer le partage'], 40)
         avant = adb('shell', 'pidof', PAQUET).strip()
         adb('shell', 'su', '0', 'pkill', '-9', '-f', 'sandboxed_proces[s]'); time.sleep(5)
-        vu = attendre(['Mon compte'], 30); apres = adb('shell', 'pidof', PAQUET).strip(); photo('33-page-trop-lourde')
+        vu = attendre(['On va où'], 30); apres = adb('shell', 'pidof', PAQUET).strip(); photo('33-page-trop-lourde')
         note('Page trop lourde : l’app reste ouverte', bool(vu) and avant.isdigit() and avant == apres, f'{avant} -> {apres}')
     except Exception as e:
         note('Page trop lourde : l’app reste ouverte', False, repr(e)[:150])
     try:
         accueil(); page('https://example.com/'); time.sleep(6)
-        note('Adresse étrangère refusée', bool(attendre(['Mon compte'], 10)) and not any('Example Domain' in t for t, _ in noeuds())); photo('34-adresse-etrangere')
+        note('Adresse étrangère refusée', bool(attendre(['On va où'], 10)) and not any('Example Domain' in t for t, _ in noeuds())); photo('34-adresse-etrangere')
     except Exception as e:
         note('Adresse étrangère refusée', False, repr(e)[:150])
 
