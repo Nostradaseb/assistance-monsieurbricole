@@ -47,8 +47,6 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
 
 class MbWebActivity : Activity() {
     companion object {
@@ -204,15 +202,6 @@ f.onerror=function(){A.echec()};f.readAsDataURL(b)}).catch(function(){A.echec()}
             // Agent utilisateur d'origine : avec un suffixe ajouté, la caisse Wix reste bloquée sur son
             // squelette de chargement dans une vue web (vérifié le 2026-12-25).
         }
-        // Google Pay : possible dans une vue web depuis la version 137. Avant, voir intercepter().
-        try {
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.PAYMENT_REQUEST)) {
-                WebSettingsCompat.setPaymentRequestEnabled(web.settings, true)
-                Log.i(TAG, "Google Pay : offert")
-            } else Log.i(TAG, "Google Pay : vue web trop ancienne")
-        } catch (e: Throwable) {
-            Log.w(TAG, "Google Pay: $e")
-        }
         web.addJavascriptInterface(Relais(), "ExcaliburApp")
         // Fichier à télécharger (mise à jour de l'app, PDF) : la vue web ne sait pas faire, le navigateur oui
         web.setDownloadListener { url, _, _, _, _ ->
@@ -220,7 +209,7 @@ f.onerror=function(){A.echec()};f.readAsDataURL(b)}).catch(function(){A.echec()}
         }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean =
-                (req.isForMainFrame && paiementImpossible(view, req.url)) || intercepter(req.url)
+                (req.isForMainFrame && googlePay(view, req.url)) || intercepter(req.url)
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 progres.visibility = View.VISIBLE
@@ -341,13 +330,19 @@ f.onerror=function(){A.echec()};f.readAsDataURL(b)}).catch(function(){A.echec()}
     }
 
     /**
-     * Sur un téléphone dont la vue web est trop ancienne, Google Pay veut ouvrir une deuxième fenêtre : elle
-     * prendrait la place de la caisse, sans retour possible. On garde la caisse et on dit quoi faire.
+     * Google Pay ouvre une deuxième fenêtre : dans la vue web, elle prenait la place de la caisse, sans retour
+     * possible. Google n'offre son paiement dans une app qu'aux apps inscrites chez lui. La même caisse (même
+     * panier, son numéro est dans l'adresse) s'ouvre donc dans Chrome, où Google Pay fonctionne.
      */
-    private fun paiementImpossible(view: WebView, uri: Uri): Boolean {
+    private fun googlePay(view: WebView, uri: Uri): Boolean {
         if (uri.host?.lowercase() != "pay.google.com") return false
-        Log.i(TAG, "Google Pay : fenêtre refusée, caisse gardée")
-        dire("Google Pay ne s’ouvre pas sur ce téléphone. Payez par carte, un peu plus bas.")
+        val caisse = view.url?.let { Uri.parse(it) }
+        val h = caisse?.host?.lowercase() ?: ""
+        if (caisse?.scheme == "https" && (estDuSite(caisse) || h == "boutique.monsieurbricole.net")) {
+            Log.i(TAG, "Google Pay : caisse ouverte dans Chrome")
+            dire("La caisse s’ouvre dans Chrome. Touchez encore Google Pay.")
+            ongletChrome(this, caisse.toString())
+        } else dire("Google Pay ne s’ouvre pas ici. Payez par carte.")
         view.reload() // enlève le voile gris que Google Pay laisse sur la caisse
         return true
     }

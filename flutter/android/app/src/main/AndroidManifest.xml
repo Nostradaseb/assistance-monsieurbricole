@@ -25,16 +25,6 @@
             <!-- https://developer.android.com/training/package-visibility/use-cases#open-urls-custom-tabs -->
             <action android:name="android.support.customtabs.action.CustomTabsService" />
         </intent>
-        <!-- Google Pay à la caisse, dans la vue web (MbWebActivity) -->
-        <intent>
-            <action android:name="org.chromium.intent.action.PAY" />
-        </intent>
-        <intent>
-            <action android:name="org.chromium.intent.action.IS_READY_TO_PAY" />
-        </intent>
-        <intent>
-            <action android:name="org.chromium.intent.action.UPDATE_PAYMENT_DETAILS" />
-        </intent>
     </queries>
 
     <application

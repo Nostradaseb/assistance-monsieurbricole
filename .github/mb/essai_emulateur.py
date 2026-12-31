@@ -18,6 +18,7 @@ PAQUET = 'net.monsieurbricole.assistance'
 # titre de la tuile -> mots attendus dans la page ouverte (un seul suffit)
 TUILES = {'Mon compte': ['Continuer avec Google'], 'Boutique': ['Rebricolé'], 'Services': ['Nos services'], 'Centre 3D': ['Centre', 'Invité', 'invité'],
           'Coffre à outils': ['Coffre'], 'Le Grimoire': ['Grimoire'], 'Discovery': ['Discovery'], 'Aide à distance': ['Prêt.']}   # une seule question d'Android (avis), acceptée pour vrai, puis l'écran Prêt
+IMAGES = []
 # Tuiles de saison ajoutées par le site (l'encan) : essayées seulement quand elles y sont
 try:
     EN_LIGNE = json.loads(urllib.request.urlopen(urllib.request.Request('https://www.monsieurbricole.net/app/accueil.json', headers={'user-agent': 'essai-excalibur'}), timeout=30).read())
@@ -28,6 +29,7 @@ try:
                            ('souper', 'Souper du jour', ['La Cuisine du Cercle']), ('soutenir', 'Soutenir Le Cercle', ['Qui aimeriez-vous'])):
         if any(t['id'] == i for t in EN_LIGNE['tuiles']):
             TUILES[titre] = mots
+    IMAGES = [t['image'] for t in EN_LIGNE['tuiles'] if t.get('image')]
 except Exception as e:
     print('accueil.json illisible :', repr(e)[:150], flush=True)
 bilan = {'ok': [], 'echec': []}
@@ -111,7 +113,7 @@ def toucher(b):
 def accueil():
     adb('shell', 'input', 'keyevent', 'HOME')
     # une question d'Android restée ouverte cacherait l'accueil
-    for p in (PAQUET, 'com.google.android.permissioncontroller', 'com.android.permissioncontroller', 'com.android.settings', 'com.google.android.calendar'):
+    for p in (PAQUET, 'com.google.android.permissioncontroller', 'com.android.permissioncontroller', 'com.android.settings', 'com.google.android.calendar', 'com.android.chrome'):
         adb('shell', 'am', 'force-stop', p)
     adb('shell', 'monkey', '-p', PAQUET, '-c', 'android.intent.category.LAUNCHER', '1')
     return attendre(['On va où'], 60)
@@ -131,6 +133,18 @@ def version():
     m = re.search(r'versionCode=(\d+)', adb('shell', 'dumpsys', 'package', PAQUET))
     return int(m.group(1)) if m else 0
 
+
+# --- 0. images des tuiles données par le site : adresse acceptée par l'app (mb_tuiles.dart) et vraie image (robot au lieu de la peinture, vu le 2026-12-31)
+def image_bonne(i):
+    try:
+        r = urllib.request.urlopen(urllib.request.Request('https://www.monsieurbricole.net' + i, headers={'user-agent': 'essai-excalibur'}), timeout=30)
+        return bool(re.fullmatch(r'/app/tuiles/[a-z0-9-]{1,30}\.jpg', i)) and r.headers.get('content-type', '').startswith('image/')
+    except Exception:
+        return False
+
+
+mauvaises = [i for i in IMAGES if not image_bonne(i)]
+note('Images des tuiles du site', not mauvaises, ', '.join(mauvaises) or f'{len(IMAGES)} images')
 
 # --- 1. installation et mise à jour
 if VIEUX != '-':
@@ -215,14 +229,15 @@ else:
         return ouvert or absent
     fonction('Rappel au calendrier', 'Essayer le rappel', '35-rappel', calendrier)
 
-    # Google Pay ouvre une deuxième fenêtre quand la vue web est ancienne : la page (la caisse) doit rester là, avec une phrase claire
+    # Google Pay : la caisse s'ouvre dans Chrome, et l'app garde sa page en dessous
     def google_pay():
-        time.sleep(4)
-        ici, j = any('Vérifier Excalibur' in t for t, _ in noeuds()), adb('logcat', '-d', '-s', 'MbWeb')
-        offert = 'Google Pay : offert' in j
-        print('     Google Pay :', 'offert' if offert else 'vue web trop ancienne', flush=True)
-        return ici and (offert or 'caisse gardée' in j)
-    fonction('Google Pay ne remplace pas la caisse', 'Essayer Google Pay', '36-google-pay', google_pay)
+        haut = [l for l in adb('shell', 'dumpsys', 'activity', 'activities').splitlines() if 'ResumedActivity' in l]
+        chrome, demande = any('chrome' in l.lower() for l in haut), 'Google Pay : caisse ouverte' in adb('logcat', '-d', '-s', 'MbWeb')
+        photo('36-google-pay')
+        print('     Google Pay :', 'Chrome ouvert' if chrome else haut[:2], flush=True)
+        adb('shell', 'am', 'force-stop', 'com.android.chrome'); time.sleep(4)
+        return chrome and demande and attendre(['Vérifier Excalibur'], 20)
+    fonction('Google Pay : caisse dans Chrome, page gardée', 'Essayer Google Pay', '37-apres-google-pay', google_pay)
 
     # --- 5. solidité
     try:

@@ -94,7 +94,7 @@ const _parDefaut = <MbTuile>[
       large: true),
   MbTuile('avatars', 'Parler à l’équipe du Cercle',
       'Cuisine, bricolage, livres, ordinateur…', '/avatars',
-      icone: 'octet', large: true, image: '/app/tuiles/avatars.jpg'),
+      icone: 'octet', large: true, image: '/app/tuiles/equipe.jpg'),
   MbTuile('boutique', 'Boutique', 'Outils, pièces, trouvailles', '/boutique'),
   MbTuile('jeux', 'Jeux', 'Toc, cartes et dés', '/arcade#jouer'),
   MbTuile('cuisine', 'La Cuisine', 'Repas et liste d’épicerie', '/cuisine',
