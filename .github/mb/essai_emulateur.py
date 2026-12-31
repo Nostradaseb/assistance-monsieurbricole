@@ -16,14 +16,16 @@ NEUF, VIEUX, SORTIE = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 SORTIE.mkdir(parents=True, exist_ok=True)
 PAQUET = 'net.monsieurbricole.assistance'
 # titre de la tuile -> mots attendus dans la page ouverte (un seul suffit)
-TUILES = {'Mon compte': ['Continuer avec Google'], 'Boutique': ['Rebricolé'], 'Services': ['Circuit'], 'Centre 3D': ['Centre', 'Invité', 'invité'],
-          'Octet': ['Parler à Octet'], 'Coffre à outils': ['Coffre'], 'Le Grimoire': ['Grimoire'], 'Discovery': ['Discovery'], 'Aide à distance': ['Prêt.']}   # une seule question d'Android (avis), acceptée pour vrai, puis l'écran Prêt
+TUILES = {'Mon compte': ['Continuer avec Google'], 'Boutique': ['Rebricolé'], 'Services': ['Nos services'], 'Centre 3D': ['Centre', 'Invité', 'invité'],
+          'Coffre à outils': ['Coffre'], 'Le Grimoire': ['Grimoire'], 'Discovery': ['Discovery'], 'Aide à distance': ['Prêt.']}   # une seule question d'Android (avis), acceptée pour vrai, puis l'écran Prêt
 # Tuiles de saison ajoutées par le site (l'encan) : essayées seulement quand elles y sont
 try:
     EN_LIGNE = json.loads(urllib.request.urlopen(urllib.request.Request('https://www.monsieurbricole.net/app/accueil.json', headers={'user-agent': 'essai-excalibur'}), timeout=30).read())
     if any(t['id'] == 'encan' for t in EN_LIGNE['tuiles']):
         TUILES['L’Encan du Cercle'] = ['Misez tranquille']
-    for i, titre, mots in (('lecture', 'Lire', ['salle de lecture']), ('jeux', 'Jeux', ['Arcade']), ('cuisine', 'La Cuisine', ['Cuisine']), ('gym', 'Le Gym', ['Votre coach', 'Bâtir mon plan'])):
+    for i, titre, mots in (('lecture', 'Lire', ['salle de lecture']), ('jeux', 'Jeux', ['Arcade']), ('cuisine', 'La Cuisine', ['Cuisine']), ('gym', 'Le Gym', ['Votre coach', 'Bâtir mon plan']),
+                           ('octet', 'Octet', ['Parler à Octet']), ('avatars', 'Parler à l’équipe du Cercle', ['Ou choisissez un membre']), ('jour', 'Trouvaille du jour', ['Ajouter au panier']),
+                           ('souper', 'Souper du jour', ['La Cuisine du Cercle']), ('soutenir', 'Soutenir Le Cercle', ['Qui aimeriez-vous'])):
         if any(t['id'] == i for t in EN_LIGNE['tuiles']):
             TUILES[titre] = mots
 except Exception as e:
@@ -161,6 +163,9 @@ else:
             vu = attendre(mots, 45)
             photo(f'{i:02d}-{re.sub("[^a-z0-9]+", "-", titre.lower())}')
             note(titre, bool(vu), '' if vu else 'contenu attendu absent')
+            if titre in ('Jeux', 'Le Gym', 'Coffre à outils'):      # la barre du haut garde le nom de la tuile, jamais un titre coupé
+                haut = [t for t, b in noeuds() if b[1] < 300]
+                note(f'Titre en haut : {titre}', titre in haut, '' if titre in haut else str(haut[:4]))
             if titre == 'Mon compte':      # Android 15+ : la barre ne doit pas passer sous l'heure
                 h = next((b[1] for t, b in noeuds() if t.startswith('‹')), 0)
                 note('Barre du haut sous l’heure du téléphone', h > 70, f'{h} px du bord')
@@ -209,6 +214,15 @@ else:
         print('     calendrier :', 'ouvert' if ouvert else 'absent de ce téléphone' if absent else haut[:2], flush=True)
         return ouvert or absent
     fonction('Rappel au calendrier', 'Essayer le rappel', '35-rappel', calendrier)
+
+    # Google Pay ouvre une deuxième fenêtre quand la vue web est ancienne : la page (la caisse) doit rester là, avec une phrase claire
+    def google_pay():
+        time.sleep(4)
+        ici, j = any('Vérifier Excalibur' in t for t, _ in noeuds()), adb('logcat', '-d', '-s', 'MbWeb')
+        offert = 'Google Pay : offert' in j
+        print('     Google Pay :', 'offert' if offert else 'vue web trop ancienne', flush=True)
+        return ici and (offert or 'caisse gardée' in j)
+    fonction('Google Pay ne remplace pas la caisse', 'Essayer Google Pay', '36-google-pay', google_pay)
 
     # --- 5. solidité
     try:
