@@ -248,6 +248,16 @@ else:
         note('Page trop lourde : l’app reste ouverte', bool(vu) and avant.isdigit() and avant == apres, f'{avant} -> {apres}')
     except Exception as e:
         note('Page trop lourde : l’app reste ouverte', False, repr(e)[:150])
+    # Android ferme l'app pendant qu'on est ailleurs : au retour, la page où l'on était, pas la première ni l'accueil
+    try:
+        accueil(); page('https://www.monsieurbricole.net/coffre'); b = attendre(['Soumission'], 40); toucher(b); time.sleep(3)
+        ici = attendre(['Parlez-nous', 'votre projet'], 40); adb('shell', 'input', 'keyevent', 'HOME'); time.sleep(4)
+        avant = adb('shell', 'pidof', PAQUET).strip(); adb('shell', 'su', '0', 'kill', '-9', *avant.split()); time.sleep(4)
+        adb('shell', 'monkey', '-p', PAQUET, '-c', 'android.intent.category.LAUNCHER', '1')
+        vu = attendre(['Parlez-nous', 'votre projet'], 60); apres = adb('shell', 'pidof', PAQUET).strip(); photo('35-page-retrouvee')
+        note('Retour dans l’app : la page est retrouvée', bool(ici) and bool(vu) and avant != apres, f'{avant} -> {apres}')
+    except Exception as e:
+        note('Retour dans l’app : la page est retrouvée', False, repr(e)[:150])
     try:
         accueil(); page('https://example.com/'); time.sleep(6)
         note('Adresse étrangère refusée', bool(attendre(['On va où'], 10)) and not any('Example Domain' in t for t, _ in noeuds())); photo('34-adresse-etrangere')

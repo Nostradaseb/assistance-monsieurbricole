@@ -20,6 +20,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Parcel
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.CalendarContract
@@ -54,6 +55,9 @@ class MbWebActivity : Activity() {
         const val EXTRA_URL = "mb_url"
         const val EXTRA_TITRE = "mb_titre"
         private const val TAG = "MbWeb"
+        private const val ETAT_WEB = "mb_etat_web"
+        private const val ETAT_URL = "mb_etat_url"
+        private const val ETAT_PORTE = "mb_etat_porte"
         private const val ECHEC = "Le fichier n’a pas pu être enregistré. Réessayez."
         private const val REQ_FICHIER = 7301
         private const val REQ_ENREGISTRER = 7302
@@ -269,7 +273,33 @@ f.onerror=function(){A.echec()};f.readAsDataURL(b)}).catch(function(){A.echec()}
                 }
             }
         }
-        charger(intent)
+        if (!reprendre(savedInstanceState)) charger(intent)
+    }
+
+    // Android ferme parfois cet écran pendant qu'on est dans une autre application : on retrouve la page où l'on
+    // était et son historique, au lieu de repartir de la première (Sébastien, 2027-01-01).
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val b = Bundle()
+        if (web.saveState(b) == null) return
+        // Android refuse les états trop gros (limite d'environ 1 Mo par application) : l'adresse suffit alors
+        val p = Parcel.obtain()
+        try {
+            p.writeBundle(b)
+            if (p.dataSize() < 200_000) outState.putBundle(ETAT_WEB, b)
+        } finally { p.recycle() }
+        web.url?.let { if (it.length < 4000) outState.putString(ETAT_URL, it) }
+        outState.putString(ETAT_PORTE, adressePorte)
+    }
+
+    private fun reprendre(etat: Bundle?): Boolean {
+        if (etat == null) return false
+        titrePorte = intent?.getStringExtra(EXTRA_TITRE)?.takeIf { it.isNotBlank() }
+        adressePorte = etat.getString(ETAT_PORTE)
+        etat.getBundle(ETAT_WEB)?.let { if (web.restoreState(it) != null) return true }
+        val u = etat.getString(ETAT_URL)?.takeIf { Uri.parse(it).scheme == "https" && estDuSite(Uri.parse(it)) } ?: return false
+        web.loadUrl(u)
+        return true
     }
 
     private fun numeroVersion(): Int = try {
